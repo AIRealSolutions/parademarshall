@@ -145,6 +145,23 @@ export function firstFreeOffset(block: LayoutBlock, length: number, ignoreAssign
   return Number(block.usable_length_ft) - cursor >= length ? cursor : null;
 }
 
+/**
+ * Room to reserve for a unit: its length with the separation in front of it
+ * and again behind it, so every unit has clear space at both ends. The
+ * database only requires length + separation, which placement falls back to
+ * when a block is tight.
+ */
+export function suggestedSpotLength(unit: { footprint_length_ft: number; separation_ft: number }) {
+  return Number(unit.footprint_length_ft) + 2 * Number(unit.separation_ft);
+}
+
+/** Feet of a spot left in front of and behind a unit centred in it. */
+export function spotMargins(occupied: number, unitLength: number | null | undefined) {
+  if (unitLength == null) return { front: 0, back: 0 };
+  const spare = Math.max(0, occupied - Math.min(Number(unitLength), occupied));
+  return { front: spare / 2, back: spare / 2 };
+}
+
 export type PlacementProblem = { severity: "error" | "warning"; message: string };
 
 /** Mirrors validate_staging_assignment() so the director sees problems before saving. */
@@ -361,18 +378,20 @@ export interface UnitMarker {
   position: [number, number];
   /** The unit's own length on the curb, to scale ([lat, lng] points). */
   unit_span: [number, number][];
-  /** The separation stretch behind it, to scale; empty when there is none. */
-  gap_span: [number, number][];
-  /** Feet from the front of the block: where the unit starts, ends and its spot ends. */
+  /** The clear space in front of and behind it, to scale; empty when there is none. */
+  front_span: [number, number][];
+  back_span: [number, number][];
+  /** Feet from the front of the block: where the spot starts, the unit starts and ends, and the spot ends. */
   start_ft: number;
+  unit_start_ft: number;
   unit_end_ft: number;
   end_ft: number;
 }
 
 /**
- * Where each placed unit sits on the map, to scale: the unit's own length from
- * the front of its stretch of the block (its badge at the middle of that), and
- * the separation gap behind it. Ordered by lineup number,
+ * Where each placed unit sits on the map, to scale: the unit centred in its
+ * stretch of the block, with clear space in front and behind, and its badge at
+ * the middle of the unit. Ordered by lineup number,
  * unnumbered units last.
  */
 export function unitMarkers(layout: StagingLayout): UnitMarker[] {
@@ -386,9 +405,10 @@ export function unitMarkers(layout: StagingLayout): UnitMarker[] {
           const start = Number(a.start_offset_ft);
           const end = start + Number(a.occupied_length_ft);
           // Older layouts without the unit's length draw the whole spot as the unit.
-          const own = a.footprint_length_ft == null ? end - start : Math.min(Number(a.footprint_length_ft), end - start);
-          const unitEnd = start + own;
-          const position = pointAlong(b.geometry, (start + unitEnd) / 2 / usable);
+          const { front, back } = spotMargins(end - start, a.footprint_length_ft);
+          const unitStart = start + front;
+          const unitEnd = end - back;
+          const position = pointAlong(b.geometry, (unitStart + unitEnd) / 2 / usable);
           if (!position) continue;
           out.push({
             unit_id: a.unit_id,
@@ -400,9 +420,11 @@ export function unitMarkers(layout: StagingLayout): UnitMarker[] {
             status: a.status,
             place: `${z.street_name} · lane ${l.lane_number} · block ${b.block_number}`,
             position,
-            unit_span: lineSlice(b.geometry, start / usable, unitEnd / usable),
-            gap_span: lineSlice(b.geometry, unitEnd / usable, end / usable),
+            unit_span: lineSlice(b.geometry, unitStart / usable, unitEnd / usable),
+            front_span: lineSlice(b.geometry, start / usable, unitStart / usable),
+            back_span: lineSlice(b.geometry, unitEnd / usable, end / usable),
             start_ft: start,
+            unit_start_ft: unitStart,
             unit_end_ft: unitEnd,
             end_ft: end,
           });

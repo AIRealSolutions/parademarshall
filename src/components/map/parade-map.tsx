@@ -180,8 +180,9 @@ const SPOT_COLORS: Record<UnitMarker["status"], string> = {
 
 /**
  * One unit's staging spot drawn to scale on its lane: a dark bar the length of
- * the unit itself (dashed while only proposed), then a pale stretch for the
- * separation behind it. Free curb shows the block's status colour underneath.
+ * the unit itself (dashed while only proposed), centred between pale stretches
+ * for the clear space in front and behind. Free curb shows the block's status
+ * colour underneath.
  */
 function UnitSpot({ marker: m, onSelect }: { marker: UnitMarker; onSelect?: (blockId: string) => void }) {
   const click = onSelect ? { click: () => onSelect(m.block_id) } : undefined;
@@ -192,17 +193,19 @@ function UnitSpot({ marker: m, onSelect }: { marker: UnitMarker; onSelect?: (blo
       <br />
       {m.place}
       <br />
-      {m.start_ft}–{m.unit_end_ft} ft unit
-      {m.end_ft > m.unit_end_ft && ` · ${m.unit_end_ft}–${m.end_ft} ft separation`}
+      Unit {m.unit_start_ft}–{m.unit_end_ft} ft
+      {m.end_ft > m.unit_end_ft && ` · ${m.unit_start_ft - m.start_ft} ft clear in front, ${m.end_ft - m.unit_end_ft} ft behind`}
       {m.status !== "approved" && ` (${m.status})`}
     </Tooltip>
   );
   return (
     <>
-      {m.gap_span.length > 1 && (
-        <Polyline positions={m.gap_span} eventHandlers={click} pathOptions={{ color: "#fff", weight: 5, opacity: 0.9, lineCap: "butt" }}>
-          {tip}
-        </Polyline>
+      {[m.front_span, m.back_span].map((span, k) =>
+        span.length > 1 ? (
+          <Polyline key={k} positions={span} eventHandlers={click} pathOptions={{ color: "#fff", weight: 5, opacity: 0.9, lineCap: "butt" }}>
+            {tip}
+          </Polyline>
+        ) : null,
       )}
       {m.unit_span.length > 1 && (
         <Polyline
@@ -219,8 +222,8 @@ function UnitSpot({ marker: m, onSelect }: { marker: UnitMarker; onSelect?: (blo
 
 /**
  * Numbered unit badges laid out by the lane spacing model (see declutter.ts):
- * each lane's badges form a row in lineup order beside the street, so the
- * spots drawn on the lanes stay visible, and nothing overlaps at the current zoom. Each unit's spot is drawn
+ * each badge sits centred on its unit, moved along its lane (in lineup order)
+ * only as far as needed so that nothing overlaps at the current zoom. Each unit's spot is drawn
  * to scale under the badges, with a thin line to its badge when the badge had
  * to move.
  * Re-spaces on every zoom or resize.
@@ -244,8 +247,6 @@ function UnitMarkersLayer({
         return { x: a.x, y: a.y, r: badgeSize(m.sequence_number ? String(m.sequence_number) : "?") / 2, track: m.lane_id };
       }),
       tracks.map((t) => ({ id: t.lane_id, group: t.zone_id, points: t.line.map((ll) => { const p = px(ll); return { x: p.x, y: p.y }; }) })),
-      // Keep the badges off the lanes so each unit's spot stays visible.
-      { clearance: 6 },
     );
     setPlaced(pos.map((q) => round(map.layerPointToLatLng(L.point(q.x, q.y)))));
   }, [map, markers, tracks]);

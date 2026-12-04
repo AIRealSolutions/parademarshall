@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPlacement, firstFreeOffset, flowExit, flowPath, flowTree, laneTracks, lineSlice, lineupFeasibility, pointAlong, unitMarkers, type GeoLine, type LayoutBlock, type LayoutLane, type StagedPosition, type StagingLayout } from "../staging";
+import { checkPlacement, firstFreeOffset, flowExit, flowPath, flowTree, laneTracks, spotMargins, suggestedSpotLength, lineSlice, lineupFeasibility, pointAlong, unitMarkers, type GeoLine, type LayoutBlock, type LayoutLane, type StagedPosition, type StagingLayout } from "../staging";
 
 const block = (assignments: [number, number][] = [], extra: Partial<LayoutBlock> = {}): LayoutBlock => ({
   id: "b",
@@ -159,10 +159,10 @@ describe("pointAlong / unitMarkers", () => {
     expect(lineSlice(line, 0.5, 0.5)).toEqual([]);
   });
 
-  it("draws each unit to scale: its own length, then its separation", () => {
+  it("draws each unit to scale, centred in its spot with clear space in front and behind", () => {
     const b = block([[0, 100]], { geometry: line });
     b.usable_length_ft = 200;
-    Object.assign(b.assignments[0], { footprint_length_ft: 40, separation_ft: 25, occupied_length_ft: 65, start_offset_ft: 20 });
+    Object.assign(b.assignments[0], { footprint_length_ft: 40, separation_ft: 25, occupied_length_ft: 90, start_offset_ft: 20 });
     const layout = {
       zones: [{ id: "z", street_name: "Bay St", lanes: [{ id: "l", lane_number: 1, blocks: [b] }] }],
       route: [],
@@ -170,10 +170,14 @@ describe("pointAlong / unitMarkers", () => {
       restrictions: [],
     } as unknown as StagingLayout;
     const [m] = unitMarkers(layout);
-    expect([m.start_ft, m.unit_end_ft, m.end_ft]).toEqual([20, 60, 85]);
-    expect(m.unit_span[0][0]).toBeCloseTo(34 + 0.002 * (20 / 200), 9);
-    expect(m.unit_span.at(-1)![0]).toBeCloseTo(34 + 0.002 * (60 / 200), 9);
-    expect(m.gap_span.at(-1)![0]).toBeCloseTo(34 + 0.002 * (85 / 200), 9);
+    expect([m.start_ft, m.unit_start_ft, m.unit_end_ft, m.end_ft]).toEqual([20, 45, 85, 110]);
+    const at = (ft: number) => 34 + 0.002 * (ft / 200);
+    expect(m.front_span[0][0]).toBeCloseTo(at(20), 9);
+    expect(m.unit_span[0][0]).toBeCloseTo(at(45), 9);
+    expect(m.unit_span.at(-1)![0]).toBeCloseTo(at(85), 9);
+    expect(m.back_span.at(-1)![0]).toBeCloseTo(at(110), 9);
+    // The badge sits on the middle of the unit itself.
+    expect(m.position[0]).toBeCloseTo(at(65), 9);
     expect(m.lane_id).toBe("l");
     expect(laneTracks(layout)).toEqual([{ lane_id: "l", zone_id: "z", line: [[34, -78], [34.001, -78], [34.002, -78]] }]);
   });
@@ -187,7 +191,16 @@ describe("pointAlong / unitMarkers", () => {
       restrictions: [],
     } as unknown as StagingLayout;
     const [m] = unitMarkers(layout);
+    expect(m.unit_start_ft).toBe(m.start_ft);
     expect(m.unit_end_ft).toBe(m.end_ft);
-    expect(m.gap_span).toEqual([]);
+    expect(m.front_span).toEqual([]);
+    expect(m.back_span).toEqual([]);
+  });
+
+  it("suggests the separation at both ends, and splits spare room evenly", () => {
+    expect(suggestedSpotLength({ footprint_length_ft: 40, separation_ft: 25 })).toBe(90);
+    expect(spotMargins(65, 40)).toEqual({ front: 12.5, back: 12.5 });
+    expect(spotMargins(30, 40)).toEqual({ front: 0, back: 0 });
+    expect(spotMargins(65, null)).toEqual({ front: 0, back: 0 });
   });
 });
