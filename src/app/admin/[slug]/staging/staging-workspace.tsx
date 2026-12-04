@@ -147,6 +147,13 @@ export function StagingWorkspace({
           <span className="inline-block h-1.5 w-5 rounded bg-blue-700/60" />
           Parade route
         </span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-flex h-2 items-center">
+            <span className="inline-block h-2 w-4 bg-[#1c1f1d]" />
+            <span className="inline-block h-1 w-2.5 border-y border-r border-[#1c1f1d] bg-white" />
+          </span>
+          Unit to scale, then its separation
+        </span>
         <span className="ml-auto text-muted">
           {latestApproved
             ? `Plan v${latestApproved.version_number} approved${changedSinceApproval ? " · changed since approval" : ""}`
