@@ -323,6 +323,7 @@ export function pointAlong(line: GeoLine, fraction: number): [number, number] | 
 
 export interface UnitMarker {
   unit_id: string;
+  zone_id: string;
   /** Lineup number, or null while the lineup isn't set. */
   sequence_number: number | null;
   unit_name: string;
@@ -348,6 +349,7 @@ export function unitMarkers(layout: StagingLayout): UnitMarker[] {
           if (!position) continue;
           out.push({
             unit_id: a.unit_id,
+            zone_id: z.id,
             sequence_number: a.sequence_number,
             unit_name: a.unit_name,
             status: a.status,
