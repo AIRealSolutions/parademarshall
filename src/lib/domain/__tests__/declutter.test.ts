@@ -103,3 +103,27 @@ describe("spaceBadges", () => {
     expect(overlapping(spaceBadges(b, []), b)).toBeLessThan(1);
   });
 });
+
+describe("spaceBadges with clearance", () => {
+  // A vertical street with three lanes at x = 96, 100, 104; two units per lane.
+  const tracks: Track[] = [96, 100, 104].map((x, l) => ({ id: `l${l}`, group: "s", points: [{ x, y: 0 }, { x, y: 400 }] }));
+  const badges: TrackBadge[] = [];
+  for (let l = 0; l < 3; l++) for (const y of [100, 200]) badges.push({ x: 96 + l * 4, y, r: 11, track: `l${l}` });
+  const pos = spaceBadges(badges, tracks, { clearance: 6 });
+
+  it("keeps every badge clear of the street", () => {
+    for (const p of pos) expect(p.x + 11 <= 96 - 6 || p.x - 11 >= 104 + 6).toBe(true);
+  });
+
+  it("puts the left lane on the left and the right lane on the right, rows straight", () => {
+    expect(pos[0].x).toBeLessThan(96);
+    expect(pos[4].x).toBeGreaterThan(104);
+    expect(pos[0].x).toBeCloseTo(pos[1].x, 0);
+    expect(overlapping(pos, badges)).toBeLessThan(1);
+  });
+
+  it("stays beside the units it labels", () => {
+    expect(pos[0].y).toBeCloseTo(100, 0);
+    expect(pos[1].y).toBeCloseTo(200, 0);
+  });
+});

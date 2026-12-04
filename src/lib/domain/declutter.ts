@@ -1,9 +1,10 @@
 // Spacing model for the numbered unit badges on the staging map. Works in
 // screen pixels, so it is re-run on every zoom.
 //
-// 1. Rows: each lane is a row of badges. The rows of one street are fanned out
-//    sideways until neighbouring rows are a badge apart, keeping their order
-//    across the street (lane 1 stays on lane 1's side).
+// 1. Rows: each lane is a row of badges, set beside the street so the lanes
+//    stay visible: lanes on the left half of the street to its left, the rest
+//    to its right, outermost lane outermost. (Without a clearance, rows are
+//    only fanned apart until neighbouring rows are a badge apart.)
 // 2. Order along the row: badges slide along their own lane, never past each
 //    other, until each pair is a badge apart. The slide is the smallest one
 //    that works (least-squares), so a crowded stretch spreads evenly around
@@ -107,7 +108,18 @@ function measure(points: Point[]) {
 }
 
 /** Lane-aware badge spacing; see the file comment. Returns one position per badge. */
-export function spaceBadges(badges: TrackBadge[], tracks: Track[], { gap = 2 } = {}): Point[] {
+export function spaceBadges(
+  badges: TrackBadge[],
+  tracks: Track[],
+  {
+    gap = 2,
+    clearance = 0,
+  }: {
+    gap?: number;
+    /** Pixels to keep clear on each side of a street's outer lanes, so badges don't hide what is drawn there. */
+    clearance?: number;
+  } = {},
+): Point[] {
   const pos: Point[] = badges.map((b) => ({ x: b.x, y: b.y }));
   const usable = tracks.filter((t) => t.points.length >= 2 && measure(t.points).total > 0);
   const byId = new Map(usable.map((t) => [t.id, t]));
@@ -116,29 +128,60 @@ export function spaceBadges(badges: TrackBadge[], tracks: Track[], { gap = 2 } =
     if (b.track && byId.has(b.track)) members.set(b.track, [...(members.get(b.track) ?? []), i]);
   });
 
-  // 1. Fan each street's occupied rows apart sideways.
+  // 1. Move each street's occupied rows beside the street, clear of the drawn
+  //    lanes: lanes left of the street's middle to its left, the rest to its
+  //    right, outermost lane outermost. With no clearance asked for, rows only
+  //    fan apart enough not to touch, around where they are.
   const shift = new Map<string, Point>();
   const groups = new Map<string, Track[]>();
-  for (const t of usable) if (members.has(t.id)) groups.set(t.group, [...(groups.get(t.group) ?? []), t]);
+  for (const t of usable) groups.set(t.group, [...(groups.get(t.group) ?? []), t]);
   for (const group of groups.values()) {
     const ref = group[0].points;
     const dx = ref[ref.length - 1].x - ref[0].x;
     const dy = ref[ref.length - 1].y - ref[0].y;
     const len = Math.hypot(dx, dy) || 1;
     const normal = { x: -dy / len, y: dx / len };
+    const sideOf = (t: Track) => t.points.reduce((sum, p) => sum + p.x * normal.x + p.y * normal.y, 0) / t.points.length;
+    const all = group.map(sideOf);
     const rows = group
-      .map((t) => {
-        const side = t.points.reduce((s, p) => s + p.x * normal.x + p.y * normal.y, 0) / t.points.length;
-        const r = Math.max(...members.get(t.id)!.map((i) => badges[i].r));
-        return { t, side, r };
-      })
+      .filter((t) => members.has(t.id))
+      .map((t) => ({ t, side: sideOf(t), r: Math.max(...members.get(t.id)!.map((i) => badges[i].r)) }))
       .sort((a, b) => a.side - b.side);
-    const spread = spaceOrdered(
-      rows.map((row) => row.side),
-      rows.slice(1).map((row, k) => row.r + rows[k].r + gap),
-    );
+    if (rows.length === 0) continue;
+    let target: number[];
+    if (clearance > 0) {
+      const lo = Math.min(...all) - clearance;
+      const hi = Math.max(...all) + clearance;
+      const mid = (lo + hi) / 2;
+      const left = rows.filter((row) => row.side < mid - 0.5);
+      const centre = rows.filter((row) => Math.abs(row.side - mid) <= 0.5);
+      const right = rows.filter((row) => row.side > mid + 0.5);
+      // A row on the middle lane joins whichever side has fewer rows.
+      if (left.length <= right.length) left.push(...centre);
+      else right.unshift(...centre);
+      target = [];
+      let edge = lo - gap;
+      const l: number[] = [];
+      for (let k = left.length - 1; k >= 0; k--) {
+        l.unshift(edge - left[k].r);
+        edge -= 2 * left[k].r + gap;
+      }
+      edge = hi + gap;
+      const rr: number[] = [];
+      for (const row of right) {
+        rr.push(edge + row.r);
+        edge += 2 * row.r + gap;
+      }
+      target = [...l, ...rr];
+      rows.splice(0, rows.length, ...left, ...right);
+    } else {
+      target = spaceOrdered(
+        rows.map((row) => row.side),
+        rows.slice(1).map((row, k) => row.r + rows[k].r + gap),
+      );
+    }
     rows.forEach((row, k) => {
-      const d = spread[k] - row.side;
+      const d = target[k] - row.side;
       shift.set(row.t.id, { x: normal.x * d, y: normal.y * d });
     });
   }

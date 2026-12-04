@@ -63,7 +63,7 @@ export default async function StagingPrintMap({ params }: { params: Promise<{ sl
         <div>
           <h1 className="text-2xl font-semibold">Printable staging map</h1>
           <p className="text-sm text-muted">
-            Each circle is a unit, labeled with its lineup number. Each lane&rsquo;s units run in a row in lineup order, with a street&rsquo;s lanes side by side; a thin line points to a unit&rsquo;s exact spot when its circle had to be spaced out.
+            Each unit&rsquo;s spot is drawn to scale on its lane, with a circle showing its lineup number. The circles for each lane run in a row beside the street, in lineup order, with a thin line to the unit they label.
             The overview is followed by a close-up of each street. Drag or zoom any map to frame it, then print (landscape).
           </p>
           <Link href={`/admin/${slug}/staging`} className="text-sm text-brand hover:underline">
@@ -99,6 +99,10 @@ export default async function StagingPrintMap({ params }: { params: Promise<{ sl
         <span className="mr-1 inline-block h-3 w-3 rounded-full bg-[#1c1f1d] align-middle" /> approved spot ·{" "}
         <span className="mr-1 inline-block h-3 w-3 rounded-full border-2 border-[#1c1f1d] align-middle" /> proposed, not yet approved ·{" "}
         <span className="mr-1 inline-block h-3 w-3 rounded-full border-2 border-[#b3261e] align-middle" /> flagged · ? no lineup number yet
+        <br />
+        <span className="mr-1 inline-block h-2 w-5 bg-[#1c1f1d] align-middle" />
+        <span className="mr-1 inline-block h-1 w-3 border border-[#1c1f1d] bg-white align-middle" /> each unit&rsquo;s spot to scale: the
+        unit&rsquo;s own length (dashed while proposed), then its separation · colored lane = free curb (green open, amber restricted, red closed)
       </p>
 
       {closeUps.map((c) => (

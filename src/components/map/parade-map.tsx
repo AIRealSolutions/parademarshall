@@ -171,14 +171,69 @@ function DrawLayer({ draw }: { draw: DrawState }) {
   );
 }
 
+const SPOT_COLORS: Record<UnitMarker["status"], string> = {
+  approved: "#1c1f1d",
+  proposed: "#1c1f1d",
+  flagged: "#b3261e",
+  released: "#6b6f6c",
+};
+
+/**
+ * One unit's staging spot drawn to scale on its lane: a dark bar the length of
+ * the unit itself (dashed while only proposed), then a pale stretch for the
+ * separation behind it. Free curb shows the block's status colour underneath.
+ */
+function UnitSpot({ marker: m, onSelect }: { marker: UnitMarker; onSelect?: (blockId: string) => void }) {
+  const click = onSelect ? { click: () => onSelect(m.block_id) } : undefined;
+  const color = SPOT_COLORS[m.status];
+  const tip = (
+    <Tooltip sticky>
+      <strong>{m.sequence_number ? `#${m.sequence_number} ` : ""}{m.unit_name}</strong>
+      <br />
+      {m.place}
+      <br />
+      {m.start_ft}–{m.unit_end_ft} ft unit
+      {m.end_ft > m.unit_end_ft && ` · ${m.unit_end_ft}–${m.end_ft} ft separation`}
+      {m.status !== "approved" && ` (${m.status})`}
+    </Tooltip>
+  );
+  return (
+    <>
+      {m.gap_span.length > 1 && (
+        <Polyline positions={m.gap_span} eventHandlers={click} pathOptions={{ color: "#fff", weight: 5, opacity: 0.9, lineCap: "butt" }}>
+          {tip}
+        </Polyline>
+      )}
+      {m.unit_span.length > 1 && (
+        <Polyline
+          positions={m.unit_span}
+          eventHandlers={click}
+          pathOptions={{ color, weight: 9, opacity: 1, lineCap: "butt", dashArray: m.status === "approved" ? undefined : "6 3" }}
+        >
+          {tip}
+        </Polyline>
+      )}
+    </>
+  );
+}
+
 /**
  * Numbered unit badges laid out by the lane spacing model (see declutter.ts):
- * each lane's badges form a row in lineup order, a street's rows sit side by
- * side, and nothing overlaps at the current zoom. A small dot marks each
- * unit's real spot, with a thin line to its badge when the badge had to move.
+ * each lane's badges form a row in lineup order beside the street, so the
+ * spots drawn on the lanes stay visible, and nothing overlaps at the current zoom. Each unit's spot is drawn
+ * to scale under the badges, with a thin line to its badge when the badge had
+ * to move.
  * Re-spaces on every zoom or resize.
  */
-function UnitMarkersLayer({ markers, tracks }: { markers: UnitMarker[]; tracks: LaneTrack[] }) {
+function UnitMarkersLayer({
+  markers,
+  tracks,
+  onSelectBlock,
+}: {
+  markers: UnitMarker[];
+  tracks: LaneTrack[];
+  onSelectBlock?: (blockId: string) => void;
+}) {
   const map = useMap();
   const [placed, setPlaced] = useState<LatLngTuple[] | null>(null);
   const spread = useCallback(() => {
@@ -189,6 +244,8 @@ function UnitMarkersLayer({ markers, tracks }: { markers: UnitMarker[]; tracks: 
         return { x: a.x, y: a.y, r: badgeSize(m.sequence_number ? String(m.sequence_number) : "?") / 2, track: m.lane_id };
       }),
       tracks.map((t) => ({ id: t.lane_id, group: t.zone_id, points: t.line.map((ll) => { const p = px(ll); return { x: p.x, y: p.y }; }) })),
+      // Keep the badges off the lanes so each unit's spot stays visible.
+      { clearance: 6 },
     );
     setPlaced(pos.map((q) => round(map.layerPointToLatLng(L.point(q.x, q.y)))));
   }, [map, markers, tracks]);
@@ -197,6 +254,9 @@ function UnitMarkersLayer({ markers, tracks }: { markers: UnitMarker[]; tracks: 
 
   return (
     <>
+      {markers.map((m) => (
+        <UnitSpot key={`s${m.unit_id}`} marker={m} onSelect={onSelectBlock} />
+      ))}
       {markers.map((m, i) => {
         const at = placed?.[i] ?? m.position;
         const moved = map.latLngToLayerPoint(at).distanceTo(map.latLngToLayerPoint(m.position)) > 3;
@@ -204,15 +264,6 @@ function UnitMarkersLayer({ markers, tracks }: { markers: UnitMarker[]; tracks: 
           <Polyline key={`l${m.unit_id}`} positions={[m.position, at]} interactive={false} pathOptions={{ color: "#1c1f1d", weight: 1, opacity: 0.7 }} />
         ) : null;
       })}
-      {markers.map((m) => (
-        <CircleMarker
-          key={`d${m.unit_id}`}
-          center={m.position}
-          radius={2.5}
-          interactive={false}
-          pathOptions={{ color: "#1c1f1d", weight: 1, fillColor: "#fff", fillOpacity: 1 }}
-        />
-      ))}
       {markers.map((m, i) => (
         <Marker key={m.unit_id} position={placed?.[i] ?? m.position} icon={markerIcon(m.sequence_number ? String(m.sequence_number) : "?", m.status)}>
           <Tooltip direction="top" offset={[0, -12]}>
@@ -336,7 +387,7 @@ export default function ParadeMap({
           </CircleMarker>
         ))}
 
-        {markers.length > 0 && <UnitMarkersLayer markers={markers} tracks={tracks} />}
+        {markers.length > 0 && <UnitMarkersLayer markers={markers} tracks={tracks} onSelectBlock={draw ? undefined : onSelectBlock} />}
 
         {highlight && (
           <Polyline positions={toLatLngs(highlight.geometry)} pathOptions={{ color: "#7c3aed", weight: 10, opacity: 0.9 }}>
