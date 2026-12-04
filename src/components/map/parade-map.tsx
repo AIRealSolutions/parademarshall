@@ -1,9 +1,10 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import L, { type LatLngBoundsExpression, type LatLngExpression, type LatLngTuple } from "leaflet";
+import { declutter } from "@/lib/domain/declutter";
 import { STATUS_COLORS, STATUS_LABELS, reservedLength, type GeoLine, type GeoPoint, type StagingLayout, type UnitMarker } from "@/lib/domain/staging";
 
 export interface MapRoute {
@@ -39,6 +40,10 @@ export interface ParadeMapProps {
   highlight?: { geometry: GeoLine; label: string } | null;
   /** Numbered badges at each placed unit's spot (its lineup number). */
   markers?: UnitMarker[];
+  /** Frame these lines instead of the default view, e.g. one street's lanes. */
+  focus?: GeoLine[];
+  /** Closest zoom when framing (default 18; close-ups use 20). */
+  maxFitZoom?: number;
   /** Zoom with the mouse wheel (off by default so pages scroll). */
   scrollWheelZoom?: boolean;
 }
@@ -48,11 +53,11 @@ const toLatLngs = (g: GeoLine | null | undefined): LatLngTuple[] =>
 
 const pointLatLng = (g: GeoPoint): LatLngTuple => [g.coordinates[1], g.coordinates[0]];
 
-function FitBounds({ bounds }: { bounds: LatLngTuple[] }) {
+function FitBounds({ bounds, maxZoom = 18 }: { bounds: LatLngTuple[]; maxZoom?: number }) {
   const map = useMap();
   const key = bounds.length;
   useEffect(() => {
-    if (bounds.length > 1) map.fitBounds(bounds as LatLngBoundsExpression, { padding: [24, 24], maxZoom: 18 });
+    if (bounds.length > 1) map.fitBounds(bounds as LatLngBoundsExpression, { padding: [24, 24], maxZoom });
     // Fit once per geometry set, not on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, key]);
@@ -74,6 +79,8 @@ const midpointIcon = L.divIcon({
   iconAnchor: [6, 6],
 });
 
+const badgeSize = (label: string) => (label.length > 2 ? 28 : 22);
+
 // Lineup-number badge. Approved spots are solid; proposed or flagged ones are
 // outlined so a draft plan isn't mistaken for the final one.
 const markerIcons = new Map<string, L.DivIcon>();
@@ -83,7 +90,7 @@ function markerIcon(label: string, status: UnitMarker["status"]) {
   if (!icon) {
     const solid = status === "approved";
     const color = status === "flagged" ? "#b3261e" : "#1c1f1d";
-    const size = label.length > 2 ? 30 : 24;
+    const size = badgeSize(label);
     icon = L.divIcon({
       className: "",
       html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font:700 12px/1 system-ui,sans-serif;background:${solid ? color : "#fff"};color:${solid ? "#fff" : color};border:2px solid ${solid ? "#fff" : color};box-shadow:0 0 0 1px ${color};-webkit-print-color-adjust:exact;print-color-adjust:exact">${label}</div>`,
@@ -164,6 +171,55 @@ function DrawLayer({ draw }: { draw: DrawState }) {
   );
 }
 
+/**
+ * Numbered unit badges, spread apart so none overlap at the current zoom. A
+ * small dot marks each unit's real spot, with a thin line to its badge when
+ * the badge had to move. Re-spreads on every zoom or resize.
+ */
+function UnitMarkersLayer({ markers }: { markers: UnitMarker[] }) {
+  const map = useMap();
+  const [placed, setPlaced] = useState<LatLngTuple[] | null>(null);
+  const spread = useCallback(() => {
+    const labels = markers.map((m) => (m.sequence_number ? String(m.sequence_number) : "?"));
+    const anchors = markers.map((m) => map.latLngToLayerPoint(m.position));
+    const pos = declutter(anchors.map((a, i) => ({ x: a.x, y: a.y, r: badgeSize(labels[i]) / 2 })));
+    setPlaced(pos.map((q) => round(map.layerPointToLatLng(L.point(q.x, q.y)))));
+  }, [map, markers]);
+  useEffect(() => spread(), [spread]);
+  useMapEvents({ zoomend: spread, viewreset: spread, resize: spread });
+
+  return (
+    <>
+      {markers.map((m, i) => {
+        const at = placed?.[i] ?? m.position;
+        const moved = map.latLngToLayerPoint(at).distanceTo(map.latLngToLayerPoint(m.position)) > 3;
+        return moved ? (
+          <Polyline key={`l${m.unit_id}`} positions={[m.position, at]} interactive={false} pathOptions={{ color: "#1c1f1d", weight: 1, opacity: 0.7 }} />
+        ) : null;
+      })}
+      {markers.map((m) => (
+        <CircleMarker
+          key={`d${m.unit_id}`}
+          center={m.position}
+          radius={2.5}
+          interactive={false}
+          pathOptions={{ color: "#1c1f1d", weight: 1, fillColor: "#fff", fillOpacity: 1 }}
+        />
+      ))}
+      {markers.map((m, i) => (
+        <Marker key={m.unit_id} position={placed?.[i] ?? m.position} icon={markerIcon(m.sequence_number ? String(m.sequence_number) : "?", m.status)}>
+          <Tooltip direction="top" offset={[0, -12]}>
+            <strong>{m.sequence_number ? `#${m.sequence_number} ` : ""}{m.unit_name}</strong>
+            <br />
+            {m.place}
+            {m.status !== "approved" && ` (${m.status})`}
+          </Tooltip>
+        </Marker>
+      ))}
+    </>
+  );
+}
+
 export default function ParadeMap({
   layout,
   route = layout?.route ?? [],
@@ -176,30 +232,37 @@ export default function ParadeMap({
   fit = "staging",
   highlight = null,
   markers = [],
+  focus,
+  maxFitZoom,
   scrollWheelZoom = false,
 }: ParadeMapProps) {
   // Staging views zoom to the staging streets; route views show the whole route.
   const bounds = useMemo(() => {
     const pts: LatLngTuple[] = [];
+    if (focus?.length) {
+      focus.forEach((g) => pts.push(...toLatLngs(g)));
+      if (pts.length > 1) return pts;
+    }
     if (highlight) pts.push(...toLatLngs(highlight.geometry));
     layout?.zones.forEach((z) => pts.push(...toLatLngs(z.geometry)));
     if (fit === "staging" && pts.length > 1) return pts;
     route.forEach((r) => pts.push(...toLatLngs(r.geometry)));
     checkpoints.forEach((c) => pts.push(pointLatLng(c.geometry)));
     return pts;
-  }, [route, checkpoints, layout, fit, highlight]);
+  }, [route, checkpoints, layout, fit, highlight, focus]);
 
   const center: LatLngExpression = bounds[0] ?? [33.9165, -78.0195];
 
   return (
     <div className={`overflow-hidden rounded-lg border border-border ${className} ${draw ? "cursor-crosshair" : ""}`}>
-      <MapContainer center={center} zoom={16} className="h-full w-full" scrollWheelZoom={scrollWheelZoom}>
+      <MapContainer center={center} zoom={16} maxZoom={21} zoomSnap={0.25} className="h-full w-full" scrollWheelZoom={scrollWheelZoom}>
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          maxZoom={19}
+          maxNativeZoom={19}
+          maxZoom={21}
         />
-        <FitBounds bounds={bounds} />
+        <FitBounds bounds={bounds} maxZoom={maxFitZoom} />
 
         {route.map((r) => (
           <Polyline key={r.name} positions={toLatLngs(r.geometry)} pathOptions={{ color: "#1d4ed8", weight: 6, opacity: 0.55 }}>
@@ -264,16 +327,7 @@ export default function ParadeMap({
           </CircleMarker>
         ))}
 
-        {markers.map((m) => (
-          <Marker key={m.unit_id} position={m.position} icon={markerIcon(m.sequence_number ? String(m.sequence_number) : "?", m.status)}>
-            <Tooltip direction="top" offset={[0, -12]}>
-              <strong>{m.sequence_number ? `#${m.sequence_number} ` : ""}{m.unit_name}</strong>
-              <br />
-              {m.place}
-              {m.status !== "approved" && ` (${m.status})`}
-            </Tooltip>
-          </Marker>
-        ))}
+        {markers.length > 0 && <UnitMarkersLayer markers={markers} />}
 
         {highlight && (
           <Polyline positions={toLatLngs(highlight.geometry)} pathOptions={{ color: "#7c3aed", weight: 10, opacity: 0.9 }}>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireStaffEvent } from "@/lib/data";
 import { formatDateTime } from "@/lib/format";
-import { unitMarkers, type StagingLayout } from "@/lib/domain/staging";
+import { unitMarkers, type GeoLine, type LayoutZone, type StagingLayout, type UnitMarker } from "@/lib/domain/staging";
 import { ParadeMap } from "@/components/map";
 import { PrintButton } from "@/components/print-button";
 import { Notice } from "@/components/ui";
@@ -10,6 +10,33 @@ import { Notice } from "@/components/ui";
 // Printable staging map: every placed unit shown on the staging streets and the
 // golf cart lot by its lineup number, with a numbered key. For marshals'
 // clipboards and to post at check-in.
+// Close-up pages. A street with one or two rows fits on one page with its
+// numbers readable; with three or more rows (South Howe St) the rows are only
+// readable zoomed in to about one block, so each block gets its own page.
+function closeUpPanels(layout: StagingLayout, markers: UnitMarker[]) {
+  const panels: { key: string; zone: LayoutZone; blocks: string | null; count: number; focus: GeoLine[] }[] = [];
+  for (const z of layout.zones) {
+    const placed = new Set(markers.filter((m) => m.zone_id === z.id).map((m) => m.unit_id));
+    if (placed.size === 0) continue;
+    const blockNumbers = [...new Set(z.lanes.flatMap((l) => l.blocks.map((b) => b.block_number)))].sort((a, b) => a - b);
+    const groups = z.lanes.length >= 3 && blockNumbers.length > 1 ? blockNumbers.map((n) => [n]) : [blockNumbers];
+    for (const group of groups) {
+      const blocks = z.lanes.flatMap((l) => l.blocks.filter((b) => group.includes(b.block_number)));
+      const count = blocks.reduce((n, b) => n + b.assignments.filter((a) => placed.has(a.unit_id)).length, 0);
+      const focus = blocks.flatMap((b) => (b.geometry ? [b.geometry] : []));
+      if (count === 0 || focus.length === 0) continue;
+      panels.push({
+        key: `${z.id}-${group.join("-")}`,
+        zone: z,
+        blocks: groups.length > 1 ? `block ${group[0]}` : null,
+        count,
+        focus,
+      });
+    }
+  }
+  return panels;
+}
+
 export default async function StagingPrintMap({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { event } = await requireStaffEvent(slug);
@@ -20,6 +47,7 @@ export default async function StagingPrintMap({ params }: { params: Promise<{ sl
   const markers = unitMarkers(layout);
   const unnumbered = markers.filter((m) => !m.sequence_number).length;
   const draft = markers.filter((m) => m.status !== "approved").length;
+  const closeUps = closeUpPanels(layout, markers);
 
   return (
     <div className="space-y-4">
@@ -35,7 +63,8 @@ export default async function StagingPrintMap({ params }: { params: Promise<{ sl
         <div>
           <h1 className="text-2xl font-semibold">Printable staging map</h1>
           <p className="text-sm text-muted">
-            Each circle is a unit at its staging spot, labeled with its lineup number. Drag or zoom the map to frame it, then print (landscape).
+            Each circle is a unit, labeled with its lineup number; a thin line points to its exact spot when nearby circles had to be spread apart.
+            The overview is followed by a close-up of each street. Drag or zoom any map to frame it, then print (landscape).
           </p>
           <Link href={`/admin/${slug}/staging`} className="text-sm text-brand hover:underline">
             ← Back to Staging
@@ -71,6 +100,22 @@ export default async function StagingPrintMap({ params }: { params: Promise<{ sl
         <span className="mr-1 inline-block h-3 w-3 rounded-full border-2 border-[#1c1f1d] align-middle" /> proposed, not yet approved ·{" "}
         <span className="mr-1 inline-block h-3 w-3 rounded-full border-2 border-[#b3261e] align-middle" /> flagged · ? no lineup number yet
       </p>
+
+      {closeUps.map((c) => (
+        <section key={c.key} className="break-before-page space-y-2 pt-4 print:pt-0">
+          <h2 className="font-semibold">
+            {c.zone.street_name}
+            {c.blocks && ` · ${c.blocks}`}{" "}
+            <span className="font-normal text-muted print:text-black">
+              · {c.count} {c.count === 1 ? "unit" : "units"} · {c.zone.lanes.length} {c.zone.lanes.length === 1 ? "lane" : "lanes"}
+              {c.zone.lanes[0]?.direction ? ` · facing ${c.zone.lanes[0].direction.replace("bound", "")}` : ""}
+            </span>
+          </h2>
+          <div className="w-[10.3in] max-w-full overflow-x-auto print:max-w-none">
+            <ParadeMap layout={layout} markers={markers} focus={c.focus} maxFitZoom={20} scrollWheelZoom className="h-[6.6in] w-[10.3in]" />
+          </div>
+        </section>
+      ))}
 
       {markers.length === 0 ? (
         <Notice tone="info">No units are placed yet. Place units on the Staging page and they appear here.</Notice>
