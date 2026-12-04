@@ -38,6 +38,9 @@ export default async function PassesPage({ params }: { params: Promise<{ slug: s
       <div className="mb-4 flex items-center justify-between print:hidden">
         <h1 className="text-2xl font-semibold">Unit passes</h1>
         <div className="flex items-center gap-4">
+          <Link href={`/admin/${slug}/units/letters`} className="text-sm text-brand hover:underline">
+            Confirmation letters →
+          </Link>
           <Link href={`/admin/${slug}/units/signs`} className="text-sm text-brand hover:underline">
             Dashboard signs (one page per unit) →
           </Link>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { LatLngTuple } from "leaflet";
 import { ParadeMap } from "@/components/map";
@@ -73,6 +74,7 @@ const PLACEABLE_APP_STATUSES = ["approved", "assigned", "checked_in"];
 
 export function StagingWorkspace({
   eventId,
+  slug,
   layout,
   units,
   versions,
@@ -80,6 +82,7 @@ export function StagingWorkspace({
   canApprovePlan,
 }: {
   eventId: string;
+  slug: string;
   layout: StagingLayout;
   units: StagingUnit[];
   versions: Version[];
@@ -228,6 +231,7 @@ export function StagingWorkspace({
             {tab === "units" && (
               <UnitsTab
                 eventId={eventId}
+                slug={slug}
                 unassigned={unassigned}
                 flagged={flagged}
                 proposed={proposed}
@@ -272,6 +276,7 @@ type Action = ReturnType<typeof useAction>;
 
 function UnitsTab({
   eventId,
+  slug,
   unassigned,
   flagged,
   proposed,
@@ -282,6 +287,7 @@ function UnitsTab({
   action,
 }: {
   eventId: string;
+  slug: string;
   unassigned: StagingUnit[];
   flagged: { assignment: LayoutAssignment; block: LayoutBlock; lane: LayoutLane; zone: LayoutZone }[];
   proposed: { assignment: LayoutAssignment; block: LayoutBlock; lane: LayoutLane; zone: LayoutZone }[];
@@ -357,7 +363,15 @@ function UnitsTab({
           <h3 className="text-sm font-semibold">Publish to participants</h3>
           <p className="text-xs text-muted">
             Sends staging location emails for approved placements that haven&apos;t been sent yet ({awaitingInstructions}).
-            Moved placements must be re-approved before they are sent again.
+            Moved placements must be re-approved before they are sent again. Queued emails go out from{" "}
+            <Link href={`/admin/${slug}/communications`} className="text-brand hover:underline">
+              Communications → Deliver pending now
+            </Link>
+            . For a paper backup,{" "}
+            <Link href={`/admin/${slug}/units/letters`} className="text-brand hover:underline">
+              print confirmation letters
+            </Link>
+            .
           </p>
           <button
             className={buttonClass("secondary")}

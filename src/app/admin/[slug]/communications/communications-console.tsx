@@ -187,12 +187,23 @@ export function CommunicationsConsole({
           <div className="mb-3">
             <Notice tone="warn">
               {!providers.worker && "Delivery worker not configured (SUPABASE_SERVICE_ROLE_KEY). "}
-              {!providers.email && "Email provider not configured (RESEND_API_KEY, NOTIFICATION_FROM_EMAIL). "}
+              {!providers.email && "Email provider not configured (GMAIL_USER and GMAIL_APP_PASSWORD, or RESEND_API_KEY and NOTIFICATION_FROM_EMAIL). "}
               {!providers.sms && "SMS not configured; SMS alerts fall back to email. "}
               Messages stay queued until delivery is configured.
             </Notice>
           </div>
         )}
+        <p className="mb-3 text-xs text-muted">
+          Confirmation emails are queued when an application&apos;s status changes and when you press{" "}
+          <Link href={`/admin/${slug}/staging`} className="text-brand hover:underline">
+            Staging → Queue arrival instructions
+          </Link>
+          , then sent from here. Paper backup:{" "}
+          <Link href={`/admin/${slug}/units/letters`} className="text-brand hover:underline">
+            print confirmation letters
+          </Link>
+          .
+        </p>
         {notifications.length === 0 ? (
           <EmptyState>No notifications yet.</EmptyState>
         ) : (

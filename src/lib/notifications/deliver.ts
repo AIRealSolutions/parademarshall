@@ -1,13 +1,20 @@
 import "server-only";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
+import nodemailer from "nodemailer";
 
 // Delivers queued notifications. Runs with the service role (server only):
 // from the Vercel cron route, or when a director presses "Deliver now".
 // Providers are optional; without one, messages stay pending.
+// Email goes through Gmail (an App Password) when GMAIL_USER and
+// GMAIL_APP_PASSWORD are set, otherwise through Resend.
+
+function gmailConfigured() {
+  return Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
+}
 
 export function providerStatus() {
   return {
-    email: Boolean(process.env.RESEND_API_KEY && process.env.NOTIFICATION_FROM_EMAIL),
+    email: gmailConfigured() || Boolean(process.env.RESEND_API_KEY && process.env.NOTIFICATION_FROM_EMAIL),
     sms: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER),
     worker: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
   };
@@ -22,7 +29,23 @@ interface Pending {
   profiles: { email: string | null; phone: string | null } | null;
 }
 
+let gmail: nodemailer.Transporter | null = null;
+
 async function sendEmail(to: string, subject: string, text: string) {
+  if (gmailConfigured()) {
+    gmail ??= nodemailer.createTransport({
+      service: "gmail",
+      auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD!.replace(/\s+/g, "") },
+    });
+    const name = process.env.NOTIFICATION_FROM_NAME;
+    await gmail.sendMail({
+      from: name ? { name, address: process.env.GMAIL_USER! } : process.env.GMAIL_USER!,
+      to,
+      subject,
+      text,
+    });
+    return;
+  }
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },

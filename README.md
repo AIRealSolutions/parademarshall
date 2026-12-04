@@ -80,7 +80,7 @@ The Dispatch Center and marshal screens subscribe to database changes. The migra
 
 ### Notifications
 
-Status changes, arrival instructions and incident alerts are queued in `notifications`. They are delivered by `/api/cron/notifications` (Vercel Cron, daily on the Hobby plan) or immediately with **Deliver pending now** on the Communications page. Configure `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, and either Resend (email) or Twilio (SMS). Without a provider, messages stay queued. SMS falls back to email.
+Status changes, arrival instructions and incident alerts are queued in `notifications`. They are delivered by `/api/cron/notifications` (Vercel Cron, daily on the Hobby plan) or immediately with **Deliver pending now** on the Communications page. Configure `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, and an email provider (Gmail via `GMAIL_USER` + `GMAIL_APP_PASSWORD`, or Resend) and/or Twilio (SMS). Without a provider, messages stay queued. SMS falls back to email.
 
 ### Map tiles
 
