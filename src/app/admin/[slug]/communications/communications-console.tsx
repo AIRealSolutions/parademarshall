@@ -193,6 +193,17 @@ export function CommunicationsConsole({
             </Notice>
           </div>
         )}
+        <p className="mb-3 text-xs text-muted">
+          Confirmation emails are queued when an application&apos;s status changes and when you press{" "}
+          <Link href={`/admin/${slug}/staging`} className="text-brand hover:underline">
+            Staging → Queue arrival instructions
+          </Link>
+          , then sent from here. Paper backup:{" "}
+          <Link href={`/admin/${slug}/units/letters`} className="text-brand hover:underline">
+            print confirmation letters
+          </Link>
+          .
+        </p>
         {notifications.length === 0 ? (
           <EmptyState>No notifications yet.</EmptyState>
         ) : (

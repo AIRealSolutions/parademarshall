@@ -54,9 +54,14 @@ export default async function UnitsPage({ params }: { params: Promise<{ slug: st
         title="Unit Registry"
         subtitle="Units are created when an entry is approved. Split multi-vehicle entries into separately dispatched units here."
         actions={
-          <Link href={`/admin/${slug}/units/passes`} className="text-sm text-brand hover:underline">
-            Print passes →
-          </Link>
+          <div className="flex gap-4">
+            <Link href={`/admin/${slug}/units/letters`} className="text-sm text-brand hover:underline">
+              Print confirmation letters →
+            </Link>
+            <Link href={`/admin/${slug}/units/passes`} className="text-sm text-brand hover:underline">
+              Print passes →
+            </Link>
+          </div>
         }
       />
       <UnitRegistry slug={slug} units={units} canEdit={isDirector(access)} />

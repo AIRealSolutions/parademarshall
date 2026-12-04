@@ -52,6 +52,7 @@ export default async function StagingPage({ params }: { params: Promise<{ slug: 
       />
       <StagingWorkspace
         eventId={event.id}
+        slug={slug}
         layout={layout as StagingLayout}
         units={stagingUnits}
         versions={versions ?? []}
