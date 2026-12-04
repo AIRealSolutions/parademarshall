@@ -63,7 +63,7 @@ export default async function StagingPrintMap({ params }: { params: Promise<{ sl
         <div>
           <h1 className="text-2xl font-semibold">Printable staging map</h1>
           <p className="text-sm text-muted">
-            Each circle is a unit, labeled with its lineup number; a thin line points to its exact spot when nearby circles had to be spread apart.
+            Each circle is a unit, labeled with its lineup number. Each lane&rsquo;s units run in a row in lineup order, with a street&rsquo;s lanes side by side; a thin line points to a unit&rsquo;s exact spot when its circle had to be spaced out.
             The overview is followed by a close-up of each street. Drag or zoom any map to frame it, then print (landscape).
           </p>
           <Link href={`/admin/${slug}/staging`} className="text-sm text-brand hover:underline">

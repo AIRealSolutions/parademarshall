@@ -324,6 +324,7 @@ export function pointAlong(line: GeoLine, fraction: number): [number, number] | 
 export interface UnitMarker {
   unit_id: string;
   zone_id: string;
+  lane_id: string;
   /** Lineup number, or null while the lineup isn't set. */
   sequence_number: number | null;
   unit_name: string;
@@ -350,6 +351,7 @@ export function unitMarkers(layout: StagingLayout): UnitMarker[] {
           out.push({
             unit_id: a.unit_id,
             zone_id: z.id,
+            lane_id: l.id,
             sequence_number: a.sequence_number,
             unit_name: a.unit_name,
             status: a.status,
@@ -361,4 +363,27 @@ export function unitMarkers(layout: StagingLayout): UnitMarker[] {
   return out.sort(
     (x, y) => (x.sequence_number ?? Infinity) - (y.sequence_number ?? Infinity) || x.unit_name.localeCompare(y.unit_name),
   );
+}
+
+export interface LaneTrack {
+  lane_id: string;
+  zone_id: string;
+  /** [lat, lng] points, front of the lane (block 1) first. */
+  line: [number, number][];
+}
+
+/**
+ * Each lane's line for laying out badges: its own geometry, or its blocks'
+ * lines joined in block order.
+ */
+export function laneTracks(layout: StagingLayout): LaneTrack[] {
+  const out: LaneTrack[] = [];
+  for (const z of layout.zones)
+    for (const l of z.lanes) {
+      const coords =
+        l.geometry?.coordinates ??
+        [...l.blocks].sort((a, b) => a.block_number - b.block_number).flatMap((b) => b.geometry?.coordinates ?? []);
+      if (coords.length >= 2) out.push({ lane_id: l.id, zone_id: z.id, line: coords.map(([lng, lat]) => [lat, lng]) });
+    }
+  return out;
 }

@@ -4,8 +4,8 @@ import "leaflet/dist/leaflet.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import L, { type LatLngBoundsExpression, type LatLngExpression, type LatLngTuple } from "leaflet";
-import { declutter } from "@/lib/domain/declutter";
-import { STATUS_COLORS, STATUS_LABELS, reservedLength, type GeoLine, type GeoPoint, type StagingLayout, type UnitMarker } from "@/lib/domain/staging";
+import { spaceBadges } from "@/lib/domain/declutter";
+import { STATUS_COLORS, STATUS_LABELS, laneTracks, reservedLength, type GeoLine, type GeoPoint, type LaneTrack, type StagingLayout, type UnitMarker } from "@/lib/domain/staging";
 
 export interface MapRoute {
   name: string;
@@ -172,19 +172,26 @@ function DrawLayer({ draw }: { draw: DrawState }) {
 }
 
 /**
- * Numbered unit badges, spread apart so none overlap at the current zoom. A
- * small dot marks each unit's real spot, with a thin line to its badge when
- * the badge had to move. Re-spreads on every zoom or resize.
+ * Numbered unit badges laid out by the lane spacing model (see declutter.ts):
+ * each lane's badges form a row in lineup order, a street's rows sit side by
+ * side, and nothing overlaps at the current zoom. A small dot marks each
+ * unit's real spot, with a thin line to its badge when the badge had to move.
+ * Re-spaces on every zoom or resize.
  */
-function UnitMarkersLayer({ markers }: { markers: UnitMarker[] }) {
+function UnitMarkersLayer({ markers, tracks }: { markers: UnitMarker[]; tracks: LaneTrack[] }) {
   const map = useMap();
   const [placed, setPlaced] = useState<LatLngTuple[] | null>(null);
   const spread = useCallback(() => {
-    const labels = markers.map((m) => (m.sequence_number ? String(m.sequence_number) : "?"));
-    const anchors = markers.map((m) => map.latLngToLayerPoint(m.position));
-    const pos = declutter(anchors.map((a, i) => ({ x: a.x, y: a.y, r: badgeSize(labels[i]) / 2 })));
+    const px = (ll: LatLngTuple) => map.latLngToLayerPoint(ll);
+    const pos = spaceBadges(
+      markers.map((m) => {
+        const a = px(m.position);
+        return { x: a.x, y: a.y, r: badgeSize(m.sequence_number ? String(m.sequence_number) : "?") / 2, track: m.lane_id };
+      }),
+      tracks.map((t) => ({ id: t.lane_id, group: t.zone_id, points: t.line.map((ll) => { const p = px(ll); return { x: p.x, y: p.y }; }) })),
+    );
     setPlaced(pos.map((q) => round(map.layerPointToLatLng(L.point(q.x, q.y)))));
-  }, [map, markers]);
+  }, [map, markers, tracks]);
   useEffect(() => spread(), [spread]);
   useMapEvents({ zoomend: spread, viewreset: spread, resize: spread });
 
@@ -250,6 +257,8 @@ export default function ParadeMap({
     checkpoints.forEach((c) => pts.push(pointLatLng(c.geometry)));
     return pts;
   }, [route, checkpoints, layout, fit, highlight, focus]);
+
+  const tracks = useMemo(() => (layout ? laneTracks(layout) : []), [layout]);
 
   const center: LatLngExpression = bounds[0] ?? [33.9165, -78.0195];
 
@@ -327,7 +336,7 @@ export default function ParadeMap({
           </CircleMarker>
         ))}
 
-        {markers.length > 0 && <UnitMarkersLayer markers={markers} />}
+        {markers.length > 0 && <UnitMarkersLayer markers={markers} tracks={tracks} />}
 
         {highlight && (
           <Polyline positions={toLatLngs(highlight.geometry)} pathOptions={{ color: "#7c3aed", weight: 10, opacity: 0.9 }}>
