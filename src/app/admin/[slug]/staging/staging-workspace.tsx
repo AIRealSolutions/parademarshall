@@ -11,6 +11,7 @@ import {
   STATUS_LABELS,
   checkPlacement,
   firstFreeOffset,
+  suggestedSpotLength,
   flowExit,
   flowTree,
   reservedLength,
@@ -149,10 +150,11 @@ export function StagingWorkspace({
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-flex h-2 items-center">
+            <span className="inline-block h-1 w-2 border-y border-l border-[#1c1f1d] bg-white" />
             <span className="inline-block h-2 w-4 bg-[#1c1f1d]" />
-            <span className="inline-block h-1 w-2.5 border-y border-r border-[#1c1f1d] bg-white" />
+            <span className="inline-block h-1 w-2 border-y border-r border-[#1c1f1d] bg-white" />
           </span>
-          Unit to scale, then its separation
+          Unit to scale, clear space in front and behind
         </span>
         <span className="ml-auto text-muted">
           {latestApproved
@@ -339,7 +341,7 @@ function UnitsTab({
                 <span className="min-w-0">
                   <span className="font-medium">{u.sequence_number ? `#${u.sequence_number} ` : ""}{u.name}</span>
                   <span className="block text-xs text-muted">
-                    {u.category} · needs {u.footprint_length_ft + u.separation_ft} ft · {u.footprint_width_ft} ft wide
+                    {u.category} · needs {suggestedSpotLength(u)} ft · {u.footprint_width_ft} ft wide
                   </span>
                 </span>
                 {u.is_emergency_apparatus && <Badge tone="bad">Apparatus</Badge>}
@@ -464,9 +466,13 @@ function BlockPanel({
     setUnitId(id);
     const u = units.find((x) => x.id === id);
     if (u) {
-      const need = u.footprint_length_ft + u.separation_ft;
+      // Clear space in front and behind when it fits; the minimum otherwise.
+      const roomy = suggestedSpotLength(u);
+      const minimum = u.footprint_length_ft + u.separation_ft;
+      const roomyAt = firstFreeOffset(block, roomy);
+      const need = roomyAt != null ? roomy : minimum;
       setOccupied(String(need));
-      setOffset(String(firstFreeOffset(block, need) ?? 0));
+      setOffset(String(roomyAt ?? firstFreeOffset(block, minimum) ?? 0));
     }
   }
 
@@ -559,7 +565,7 @@ function BlockPanel({
             {units.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.sequence_number ? `#${u.sequence_number} ` : ""}
-                {u.name} ({u.footprint_length_ft + u.separation_ft} ft)
+                {u.name} ({suggestedSpotLength(u)} ft)
               </option>
             ))}
           </select>
@@ -575,6 +581,12 @@ function BlockPanel({
                   <input className="input mt-1 text-sm" type="number" min={required} value={occupied} onChange={(e) => setOccupied(e.target.value)} />
                 </label>
               </div>
+              <p className="text-xs text-muted">
+                The unit is {unit.footprint_length_ft} ft, centred in its spot.
+                {Number(occupied) > unit.footprint_length_ft &&
+                  ` That leaves ${(Number(occupied) - unit.footprint_length_ft) / 2} ft clear in front and behind.`}{" "}
+                Suggested {suggestedSpotLength(unit)} ft ({unit.separation_ft} ft each end); at least {required} ft.
+              </p>
               {block.effective_status === "restricted" && !block.safety_restricted && (
                 <input className="input text-sm" placeholder="Override reason (required)" value={override} onChange={(e) => setOverride(e.target.value)} />
               )}
