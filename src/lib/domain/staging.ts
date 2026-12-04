@@ -298,3 +298,65 @@ export function flowExit(checkpoints: Pick<LayoutCheckpoint, "name" | "sequence"
   const after = sorted.find((c) => !c.is_merge_point && !c.is_finish && (!merge || c.sequence > merge.sequence));
   return (after ?? merge)?.name ?? "Parade route";
 }
+
+/** [lat, lng] of the point a given fraction (0–1) along a line, by distance. */
+export function pointAlong(line: GeoLine, fraction: number): [number, number] | null {
+  const pts = line.coordinates;
+  if (pts.length === 0) return null;
+  if (pts.length === 1) return [pts[0][1], pts[0][0]];
+  // Short staging lines: an equirectangular distance is plenty accurate.
+  const k = Math.cos((pts[0][1] * Math.PI) / 180);
+  const seg = pts.slice(1).map((p, i) => Math.hypot((p[0] - pts[i][0]) * k, p[1] - pts[i][1]));
+  const total = seg.reduce((s, d) => s + d, 0);
+  let target = Math.min(1, Math.max(0, fraction)) * total;
+  for (let i = 0; i < seg.length; i++) {
+    if (target <= seg[i] || i === seg.length - 1) {
+      const t = seg[i] === 0 ? 0 : Math.min(1, target / seg[i]);
+      const [lng0, lat0] = pts[i];
+      const [lng1, lat1] = pts[i + 1];
+      return [lat0 + (lat1 - lat0) * t, lng0 + (lng1 - lng0) * t];
+    }
+    target -= seg[i];
+  }
+  return null;
+}
+
+export interface UnitMarker {
+  unit_id: string;
+  /** Lineup number, or null while the lineup isn't set. */
+  sequence_number: number | null;
+  unit_name: string;
+  status: LayoutAssignment["status"];
+  /** "Street · lane N · block N" */
+  place: string;
+  position: [number, number];
+}
+
+/**
+ * Where each placed unit sits on the map: the middle of the stretch of its
+ * block it occupies. Ordered by lineup number, unnumbered units last.
+ */
+export function unitMarkers(layout: StagingLayout): UnitMarker[] {
+  const out: UnitMarker[] = [];
+  for (const z of layout.zones)
+    for (const l of z.lanes)
+      for (const b of l.blocks) {
+        if (!b.geometry || b.usable_length_ft <= 0) continue;
+        for (const a of b.assignments.filter(active)) {
+          const mid = (Number(a.start_offset_ft) + Number(a.occupied_length_ft) / 2) / Number(b.usable_length_ft);
+          const position = pointAlong(b.geometry, mid);
+          if (!position) continue;
+          out.push({
+            unit_id: a.unit_id,
+            sequence_number: a.sequence_number,
+            unit_name: a.unit_name,
+            status: a.status,
+            place: `${z.street_name} · lane ${l.lane_number} · block ${b.block_number}`,
+            position,
+          });
+        }
+      }
+  return out.sort(
+    (x, y) => (x.sequence_number ?? Infinity) - (y.sequence_number ?? Infinity) || x.unit_name.localeCompare(y.unit_name),
+  );
+}

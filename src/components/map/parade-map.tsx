@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef } from "react";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import L, { type LatLngBoundsExpression, type LatLngExpression, type LatLngTuple } from "leaflet";
-import { STATUS_COLORS, STATUS_LABELS, reservedLength, type GeoLine, type GeoPoint, type StagingLayout } from "@/lib/domain/staging";
+import { STATUS_COLORS, STATUS_LABELS, reservedLength, type GeoLine, type GeoPoint, type StagingLayout, type UnitMarker } from "@/lib/domain/staging";
 
 export interface MapRoute {
   name: string;
@@ -37,6 +37,10 @@ export interface ParadeMapProps {
   fit?: "staging" | "all";
   /** One line drawn prominently, e.g. a participant's staging spot. */
   highlight?: { geometry: GeoLine; label: string } | null;
+  /** Numbered badges at each placed unit's spot (its lineup number). */
+  markers?: UnitMarker[];
+  /** Zoom with the mouse wheel (off by default so pages scroll). */
+  scrollWheelZoom?: boolean;
 }
 
 const toLatLngs = (g: GeoLine | null | undefined): LatLngTuple[] =>
@@ -69,6 +73,27 @@ const midpointIcon = L.divIcon({
   iconSize: [12, 12],
   iconAnchor: [6, 6],
 });
+
+// Lineup-number badge. Approved spots are solid; proposed or flagged ones are
+// outlined so a draft plan isn't mistaken for the final one.
+const markerIcons = new Map<string, L.DivIcon>();
+function markerIcon(label: string, status: UnitMarker["status"]) {
+  const key = `${label}|${status}`;
+  let icon = markerIcons.get(key);
+  if (!icon) {
+    const solid = status === "approved";
+    const color = status === "flagged" ? "#b3261e" : "#1c1f1d";
+    const size = label.length > 2 ? 30 : 24;
+    icon = L.divIcon({
+      className: "",
+      html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font:700 12px/1 system-ui,sans-serif;background:${solid ? color : "#fff"};color:${solid ? "#fff" : color};border:2px solid ${solid ? "#fff" : color};box-shadow:0 0 0 1px ${color};-webkit-print-color-adjust:exact;print-color-adjust:exact">${label}</div>`,
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size / 2],
+    });
+    markerIcons.set(key, icon);
+  }
+  return icon;
+}
 
 const round = (ll: L.LatLng): LatLngTuple => [Number(ll.lat.toFixed(6)), Number(ll.lng.toFixed(6))];
 
@@ -150,6 +175,8 @@ export default function ParadeMap({
   className = "h-[28rem]",
   fit = "staging",
   highlight = null,
+  markers = [],
+  scrollWheelZoom = false,
 }: ParadeMapProps) {
   // Staging views zoom to the staging streets; route views show the whole route.
   const bounds = useMemo(() => {
@@ -166,7 +193,7 @@ export default function ParadeMap({
 
   return (
     <div className={`overflow-hidden rounded-lg border border-border ${className} ${draw ? "cursor-crosshair" : ""}`}>
-      <MapContainer center={center} zoom={16} className="h-full w-full" scrollWheelZoom={false}>
+      <MapContainer center={center} zoom={16} className="h-full w-full" scrollWheelZoom={scrollWheelZoom}>
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -235,6 +262,17 @@ export default function ParadeMap({
           >
             <Tooltip direction="right">{c.name}</Tooltip>
           </CircleMarker>
+        ))}
+
+        {markers.map((m) => (
+          <Marker key={m.unit_id} position={m.position} icon={markerIcon(m.sequence_number ? String(m.sequence_number) : "?", m.status)}>
+            <Tooltip direction="top" offset={[0, -12]}>
+              <strong>{m.sequence_number ? `#${m.sequence_number} ` : ""}{m.unit_name}</strong>
+              <br />
+              {m.place}
+              {m.status !== "approved" && ` (${m.status})`}
+            </Tooltip>
+          </Marker>
         ))}
 
         {highlight && (

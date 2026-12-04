@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireStaffEvent } from "@/lib/data";
 import { isChiefDirector, isDirector } from "@/lib/domain/roles";
@@ -48,7 +49,12 @@ export default async function StagingPage({ params }: { params: Promise<{ slug: 
     <>
       <PageHeader
         title="Staging Map"
-        subtitle="Click a block to place units. Colors show each block's current status, including active restrictions."
+        subtitle="Click a block to place units. Colors show each block's current status, including active restrictions. Numbered circles are placed units, by lineup number."
+        actions={
+          <Link href={`/admin/${slug}/staging/print`} className="text-sm text-brand hover:underline">
+            Print staging map →
+          </Link>
+        }
       />
       <StagingWorkspace
         eventId={event.id}

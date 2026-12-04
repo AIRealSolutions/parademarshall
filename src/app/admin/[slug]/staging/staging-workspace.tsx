@@ -21,6 +21,7 @@ import {
   type LayoutZone,
   type SegmentStatus,
   type StagingLayout,
+  unitMarkers,
 } from "@/lib/domain/staging";
 import {
   addBlock,
@@ -93,6 +94,7 @@ export function StagingWorkspace({
   const [tab, setTab] = useState<"block" | "units" | "layout">("units");
   const [draw, setDraw] = useState<(DrawTarget & { points: LatLngTuple[] }) | null>(null);
   const action = useAction();
+  const markers = useMemo(() => unitMarkers(layout), [layout]);
 
   const index = useMemo(() => {
     const blocks = new Map<string, { block: LayoutBlock; lane: LayoutLane; zone: LayoutZone }>();
@@ -202,6 +204,7 @@ export function StagingWorkspace({
             onSelectBlock={selectBlock}
             draw={draw ? { mode: draw.mode, points: draw.points, onChange: (points) => setDraw({ ...draw, points }) } : null}
             className="h-[60vh] min-h-[22rem]"
+            markers={draw ? [] : markers}
           />
           {action.error && <Notice tone="bad">{action.error}</Notice>}
           {action.message && <Notice tone="good">{action.message}</Notice>}

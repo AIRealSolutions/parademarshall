@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPlacement, firstFreeOffset, flowExit, flowPath, flowTree, lineupFeasibility, type LayoutBlock, type LayoutLane, type StagedPosition } from "../staging";
+import { checkPlacement, firstFreeOffset, flowExit, flowPath, flowTree, lineupFeasibility, pointAlong, unitMarkers, type GeoLine, type LayoutBlock, type LayoutLane, type StagedPosition, type StagingLayout } from "../staging";
 
 const block = (assignments: [number, number][] = [], extra: Partial<LayoutBlock> = {}): LayoutBlock => ({
   id: "b",
@@ -120,5 +120,33 @@ describe("flowExit", () => {
         { name: "Moore St / Howe St (parade start)", sequence: 2, is_merge_point: false, is_finish: false },
       ]),
     ).toBe("Moore St / Howe St (parade start)");
+  });
+});
+
+describe("pointAlong / unitMarkers", () => {
+  const line: GeoLine = { type: "LineString", coordinates: [[-78, 34], [-78, 34.001], [-78, 34.002]] };
+
+  it("interpolates by distance along the line", () => {
+    expect(pointAlong(line, 0)).toEqual([34, -78]);
+    expect(pointAlong(line, 1)![0]).toBeCloseTo(34.002, 9);
+    expect(pointAlong(line, 0.75)![0]).toBeCloseTo(34.0015, 9);
+    expect(pointAlong(line, 2)![0]).toBeCloseTo(34.002, 9);
+  });
+
+  it("places each unit at the middle of the stretch it occupies, in lineup order", () => {
+    const b = block([[0, 100], [150, 100]], { geometry: line });
+    b.assignments[0].sequence_number = 7;
+    b.assignments[1].sequence_number = 3;
+    const layout = {
+      zones: [{ street_name: "Bay St", lanes: [{ lane_number: 2, blocks: [b] }] }],
+      route: [],
+      checkpoints: [],
+      restrictions: [],
+    } as unknown as StagingLayout;
+    const m = unitMarkers(layout);
+    expect(m.map((x) => x.sequence_number)).toEqual([3, 7]);
+    expect(m[0].position[0]).toBeCloseTo(34 + 0.002 * (200 / 300), 9);
+    expect(m[1].position[0]).toBeCloseTo(34 + 0.002 * (50 / 300), 9);
+    expect(m[0].place).toBe("Bay St · lane 2 · block 1");
   });
 });
