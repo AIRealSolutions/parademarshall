@@ -82,14 +82,15 @@ on conflict do nothing;
 --   S Caswell Ave   S Lord St            ▲            S Atlantic Ave   S Rhett St
 --   (facing south)  (2 lanes, south)     │            (facing south)   (facing south)
 --        │            ││                 │                 │                │
---        └──► West Bay St (eastbound) ─► MERGE ◄─ East Bay St (westbound) ◄─┘
+--        └──► West Bay St (1 lane, east) ► MERGE ◄ East Bay St (1 lane, west) ◄┘
 --                                 Bay St / S Howe St
 --                                        ▲
 --                          Golf cart lot (south of the merge)
 --
 -- West of Howe, Caswell and Lord turn left (east) onto West Bay Street.
 -- East of Howe, Atlantic and Rhett turn right (west) onto East Bay Street,
--- where the main lineup extends. Both streams, and the golf cart group from
+-- where the main lineup extends. Bay Street stages a single lane on each
+-- side of Howe (West Bay eastbound, East Bay westbound). Both streams, and the golf cart group from
 -- the lot, merge at Bay St / S Howe St into five northbound rows on South
 -- Howe Street. The parade begins at Howe St / Moore St.
 --
@@ -148,16 +149,16 @@ begin
      'southbound'::public.compass_direction, 2, 3, 265::numeric, 10::numeric, 2, 'WBAY',
      'Two lanes south to Bay St, left onto West Bay, east to Howe St.'),
     ('WBAY', 'West Bay Street',
-     'Carries Caswell and Lord traffic east to the merge at South Howe Street.',
+     'One lane, eastbound. Carries Caswell and Lord traffic east to the merge at South Howe Street.',
      'general'::public.zone_use,
      'LINESTRING(-78.01985 33.91620, -78.02534 33.91620)',
-     'eastbound'::public.compass_direction, 2, 5, 330::numeric, 11::numeric, 3, null::text,
+     'eastbound'::public.compass_direction, 1, 5, 330::numeric, 11::numeric, 3, null::text,
      'East on Bay St to the Bay St / S Howe St merge, then north into the South Howe rows.'),
     ('EBAY', 'East Bay Street',
-     'Main lineup. Units face west toward South Howe Street; the front is nearest the merge. Atlantic and Rhett empty onto it.',
+     'Main lineup, one lane, westbound. Units face west toward South Howe Street; the front is nearest the merge. Atlantic and Rhett empty onto it.',
      'general'::public.zone_use,
      'LINESTRING(-78.01985 33.91620, -78.01436 33.91620)',
-     'westbound'::public.compass_direction, 2, 6, 275::numeric, 11::numeric, 4, null::text,
+     'westbound'::public.compass_direction, 1, 6, 275::numeric, 11::numeric, 4, null::text,
      'West on Bay St to the Bay St / S Howe St merge, then north into the South Howe rows.'),
     ('SATLANTIC', 'South Atlantic Avenue',
      'East of Howe. Vehicles staged facing south; turn right (west) onto East Bay Street.',
