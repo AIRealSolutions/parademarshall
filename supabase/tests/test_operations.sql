@@ -117,7 +117,11 @@ begin
   assert l -> 'route' -> 0 ->> 'name' = 'Howe St: Moore St to Nash St', l::text;
   select e into z from jsonb_array_elements(l -> 'zones') e where e ->> 'code' = 'EBAY';
   assert z ->> 'feeds_into' = 'South Howe Street', z::text;
-  assert jsonb_array_length(z -> 'lanes') = 2, z::text;
+  -- Bay Street stages one lane on each side of Howe.
+  assert jsonb_array_length(z -> 'lanes') = 1, z::text;
+  select e into z from jsonb_array_elements(l -> 'zones') e where e ->> 'code' = 'WBAY';
+  assert jsonb_array_length(z -> 'lanes') = 1, z::text;
+  assert (z -> 'lanes' -> 0 ->> 'direction') = 'eastbound', z::text;
   select e into z from jsonb_array_elements(l -> 'zones') e where e ->> 'code' = 'SLORD';
   assert jsonb_array_length(z -> 'lanes') = 2, z::text;
   assert (z -> 'lanes' -> 0 ->> 'direction') = 'southbound', z::text;
