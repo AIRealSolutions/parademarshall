@@ -22,6 +22,17 @@ export default async function CommunicationsPage({ params }: { params: Promise<{
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
+  // What "Preview resend to all" would cover, split by already sent or not.
+  let instructions = { awaiting: 0, sent: 0 };
+  if (isDirector(access)) {
+    const { data: msgs } = await supabase.rpc("assignment_instruction_messages", {
+      p_event_id: event.id,
+      p_site_url: null,
+      p_resend: true,
+    });
+    const rows = (msgs ?? []) as { sent_at: string | null }[];
+    instructions = { awaiting: rows.filter((m) => !m.sent_at).length, sent: rows.filter((m) => m.sent_at).length };
+  }
   const can = (...r: string[]) => access.isSystemAdmin || access.roles.some((x) => r.includes(x));
 
   return (
@@ -37,6 +48,7 @@ export default async function CommunicationsPage({ params }: { params: Promise<{
         providers={providerStatus()}
         announcements={(announcements ?? []) as unknown as Announcement[]}
         notifications={(notifications ?? []) as unknown as NotificationRow[]}
+        instructions={instructions}
       />
     </>
   );
