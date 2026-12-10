@@ -6,7 +6,7 @@ import { Badge, Card, EmptyState, Notice, buttonClass } from "@/components/ui";
 import { useAction } from "@/components/use-action";
 import { formatDateTime } from "@/lib/format";
 import { createAnnouncement, setAnnouncementPublished } from "@/lib/actions/staff";
-import { deliverNow } from "@/lib/actions/notifications";
+import { deliverNow, resendNotification } from "@/lib/actions/notifications";
 
 export interface Announcement {
   id: string;
@@ -28,6 +28,7 @@ export interface NotificationRow {
   created_at: string;
   sent_at: string | null;
   recipient_address: string | null;
+  related_table: string | null;
   profiles: { full_name: string | null; email: string | null } | null;
 }
 
@@ -197,9 +198,10 @@ export function CommunicationsConsole({
         <p className="mb-3 text-xs text-muted">
           Confirmation emails are queued when an application&apos;s status changes and when you press{" "}
           <Link href={`/admin/${slug}/staging`} className="text-brand hover:underline">
-            Staging → Queue arrival instructions
+            Staging → Publish to participants
           </Link>
-          , then sent from here. Paper backup:{" "}
+          , then sent from here. To resend updated staging directions, use Preview resend to all on the Staging page;
+          other emails can be resent from this log. Paper backup:{" "}
           <Link href={`/admin/${slug}/units/letters`} className="text-brand hover:underline">
             print confirmation letters
           </Link>
@@ -217,6 +219,7 @@ export function CommunicationsConsole({
                   <th className="py-1 font-medium">Channel</th>
                   <th className="py-1 font-medium">Subject</th>
                   <th className="py-1 font-medium">Status</th>
+                  {canDeliver && <th className="py-1" />}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -229,6 +232,19 @@ export function CommunicationsConsole({
                     <td className="py-1.5" title={n.error ?? undefined}>
                       <Badge tone={n.status === "sent" ? "good" : n.status === "failed" ? "bad" : "neutral"}>{n.status}</Badge>
                     </td>
+                    {canDeliver && (
+                      <td className="py-1.5 pl-2 text-right">
+                        {n.channel !== "in_app" && n.status !== "pending" && n.related_table !== "staging_assignments" && (
+                          <button
+                            className="text-xs text-brand hover:underline disabled:opacity-50"
+                            disabled={action.pending}
+                            onClick={() => action.run(() => resendNotification(n.id), "Copy queued. Press Deliver pending now to send it.")}
+                          >
+                            Resend
+                          </button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
