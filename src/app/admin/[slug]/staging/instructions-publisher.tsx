@@ -17,12 +17,15 @@ export function InstructionsPublisher({
   awaitingInstructions,
   sentInstructions,
   action,
+  bare = false,
 }: {
   eventId: string;
   slug: string;
   awaitingInstructions: number;
   sentInstructions: number;
   action: Action;
+  // Inside a card that has its own title.
+  bare?: boolean;
 }) {
   const [preview, setPreview] = useState<{ resend: boolean; messages: InstructionPreview[] } | null>(null);
   const [open, setOpen] = useState(0);
@@ -56,8 +59,8 @@ export function InstructionsPublisher({
   const shown = preview?.messages[open];
 
   return (
-    <section className="space-y-2 border-t border-border pt-4">
-      <h3 className="text-sm font-semibold">Publish to participants</h3>
+    <section className={bare ? "space-y-2" : "space-y-2 border-t border-border pt-4"}>
+      {!bare && <h3 className="text-sm font-semibold">Publish to participants</h3>}
       <p className="text-xs text-muted">
         Emails each entry&apos;s responsible contact with its staging location, the{" "}
         <Link href={`/admin/${slug}/settings#arrival_instructions`} className="text-brand hover:underline">

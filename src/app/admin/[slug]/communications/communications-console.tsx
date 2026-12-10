@@ -7,6 +7,7 @@ import { useAction } from "@/components/use-action";
 import { formatDateTime } from "@/lib/format";
 import { createAnnouncement, setAnnouncementPublished } from "@/lib/actions/staff";
 import { deliverNow, resendNotification } from "@/lib/actions/notifications";
+import { InstructionsPublisher } from "../staging/instructions-publisher";
 
 export interface Announcement {
   id: string;
@@ -49,6 +50,7 @@ export function CommunicationsConsole({
   providers,
   announcements,
   notifications,
+  instructions,
 }: {
   eventId: string;
   slug: string;
@@ -59,6 +61,7 @@ export function CommunicationsConsole({
   providers: { email: boolean; sms: boolean; worker: boolean };
   announcements: Announcement[];
   notifications: NotificationRow[];
+  instructions: { awaiting: number; sent: number };
 }) {
   const action = useAction();
   const blank = { audience: "public", title: "", body: "", is_emergency: false, expires_at: "" };
@@ -86,6 +89,19 @@ export function CommunicationsConsole({
     <div className="space-y-6">
       {action.error && <Notice tone="bad">{action.error}</Notice>}
       {action.message && <Notice tone="good">{action.message}</Notice>}
+
+      {canDeliver && (
+        <Card title="Staging instructions">
+          <InstructionsPublisher
+            eventId={eventId}
+            slug={slug}
+            awaitingInstructions={instructions.awaiting}
+            sentInstructions={instructions.sent}
+            action={action}
+            bare
+          />
+        </Card>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
         <Card title="Announcements">
