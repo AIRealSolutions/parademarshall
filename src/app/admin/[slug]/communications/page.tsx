@@ -17,7 +17,7 @@ export default async function CommunicationsPage({ params }: { params: Promise<{
       .order("created_at", { ascending: false }),
     supabase
       .from("notifications")
-      .select("id, channel, subject, status, error, created_at, sent_at, profiles:recipient_id(full_name, email)")
+      .select("id, channel, subject, status, error, created_at, sent_at, recipient_address, profiles:recipient_id(full_name, email)")
       .eq("event_id", event.id)
       .order("created_at", { ascending: false })
       .limit(100),
