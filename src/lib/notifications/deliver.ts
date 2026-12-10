@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import nodemailer from "nodemailer";
+import { stagingInstructionEmail, type RichEmail } from "./staging-email";
 
 // Delivers queued notifications. Runs with the service role (server only):
 // from the Vercel cron route, or when a director presses "Deliver now".
@@ -26,12 +27,14 @@ interface Pending {
   subject: string;
   body: string;
   recipient_address: string | null;
+  related_table: string | null;
+  related_id: string | null;
   profiles: { email: string | null; phone: string | null } | null;
 }
 
 let gmail: nodemailer.Transporter | null = null;
 
-async function sendEmail(to: string, subject: string, text: string) {
+async function sendEmail(to: string, subject: string, text: string, rich?: RichEmail | null) {
   if (gmailConfigured()) {
     gmail ??= nodemailer.createTransport({
       service: "gmail",
@@ -43,13 +46,26 @@ async function sendEmail(to: string, subject: string, text: string) {
       to,
       subject,
       text,
+      ...(rich && {
+        html: rich.html,
+        attachments: rich.attachments.map((a) => ({ filename: a.filename, content: a.content, cid: a.cid, contentDisposition: "inline" as const })),
+      }),
     });
     return;
   }
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: process.env.NOTIFICATION_FROM_EMAIL, to: [to], subject, text }),
+    body: JSON.stringify({
+      from: process.env.NOTIFICATION_FROM_EMAIL,
+      to: [to],
+      subject,
+      text,
+      ...(rich && {
+        html: rich.html,
+        attachments: rich.attachments.map((a) => ({ filename: a.filename, content: a.content.toString("base64"), content_id: a.cid })),
+      }),
+    }),
   });
   if (!res.ok) throw new Error(`Email provider ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
@@ -76,7 +92,7 @@ export async function deliverPending(eventId?: string, limit = 100) {
   });
   let q = db
     .from("notifications")
-    .select("id, channel, subject, body, recipient_address, profiles:recipient_id(email, phone)")
+    .select("id, channel, subject, body, recipient_address, related_table, related_id, profiles:recipient_id(email, phone)")
     .eq("status", "pending")
     .in("channel", ["email", "sms"])
     .order("created_at")
@@ -99,7 +115,15 @@ export async function deliverPending(eventId?: string, limit = 100) {
     }
     try {
       if (useSms) await sendSms(phone!, `${n.subject}\n${n.body}`);
-      else await sendEmail(email!, n.subject, n.body);
+      else {
+        // Staging instructions go out as a full confirmation with the pass QR code;
+        // if that can't be built, the plain text still goes.
+        const rich =
+          n.related_table === "staging_assignments" && n.related_id
+            ? await stagingInstructionEmail(db, n.related_id, n.subject, n.body).catch(() => null)
+            : null;
+        await sendEmail(email!, n.subject, n.body, rich);
+      }
       await db.from("notifications").update({ status: "sent", sent_at: new Date().toISOString(), error: null }).eq("id", n.id);
       sent++;
     } catch (e) {
