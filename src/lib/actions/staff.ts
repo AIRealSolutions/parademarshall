@@ -208,11 +208,34 @@ export async function approvePlan(eventId: string, kind: "staging" | "route", no
   return done(error);
 }
 
-export async function sendArrivalInstructions(eventId: string): Promise<ActionResult<number>> {
+export interface InstructionPreview {
+  assignment_id: string;
+  unit_name: string;
+  recipient: string | null;
+  subject: string;
+  body: string;
+  sent_at: string | null;
+}
+
+// The staging instruction emails as they would be sent now. With resend,
+// every approved placement, including those already sent.
+export async function previewArrivalInstructions(eventId: string, resend = false): Promise<ActionResult<InstructionPreview[]>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("assignment_instruction_messages", {
+    p_event_id: eventId,
+    p_site_url: await siteOrigin(),
+    p_resend: resend,
+  });
+  if (error) return { error: error.message };
+  return { ok: true, data: (data ?? []) as InstructionPreview[] };
+}
+
+export async function sendArrivalInstructions(eventId: string, resend = false): Promise<ActionResult<number>> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("queue_assignment_instructions", {
     p_event_id: eventId,
     p_site_url: await siteOrigin(),
+    p_resend: resend,
   });
   return done(error, data as number);
 }

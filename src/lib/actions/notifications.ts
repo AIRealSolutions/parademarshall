@@ -14,3 +14,12 @@ export async function deliverNow(eventId: string): Promise<ActionResult<{ sent: 
   revalidatePath("/admin", "layout");
   return { ok: true, data: r };
 }
+
+// Queues a copy of an earlier email or SMS, addressed to the current contact.
+export async function resendNotification(id: string): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("resend_notification", { p_notification_id: id });
+  if (error) return { error: error.message };
+  revalidatePath("/admin", "layout");
+  return { ok: true };
+}

@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { LatLngTuple } from "leaflet";
 import { ParadeMap } from "@/components/map";
 import { Badge, Notice, buttonClass } from "@/components/ui";
 import { useAction } from "@/components/use-action";
+import { InstructionsPublisher } from "./instructions-publisher";
 import {
   STATUS_COLORS,
   STATUS_LABELS,
@@ -33,7 +33,6 @@ import {
   createRestriction,
   markFieldValidated,
   releaseAssignment,
-  sendArrivalInstructions,
   setZoneFlow,
   updateBlock,
   updateGeometry,
@@ -116,6 +115,9 @@ export function StagingWorkspace({
   const proposed = [...index.assigned.values()].filter((x) => x.assignment.status === "proposed");
   const awaitingInstructions = [...index.assigned.values()].filter(
     (x) => x.assignment.status === "approved" && !x.assignment.instructions_sent_at,
+  ).length;
+  const sentInstructions = [...index.assigned.values()].filter(
+    (x) => x.assignment.status === "approved" && x.assignment.instructions_sent_at,
   ).length;
 
   const selected = selectedBlockId ? index.blocks.get(selectedBlockId) : undefined;
@@ -248,6 +250,7 @@ export function StagingWorkspace({
                 flagged={flagged}
                 proposed={proposed}
                 awaitingInstructions={awaitingInstructions}
+                sentInstructions={sentInstructions}
                 canEdit={canEdit}
                 canApprovePlan={canApprovePlan}
                 onSelectBlock={selectBlock}
@@ -293,6 +296,7 @@ function UnitsTab({
   flagged,
   proposed,
   awaitingInstructions,
+  sentInstructions,
   canEdit,
   canApprovePlan,
   onSelectBlock,
@@ -304,6 +308,7 @@ function UnitsTab({
   flagged: { assignment: LayoutAssignment; block: LayoutBlock; lane: LayoutLane; zone: LayoutZone }[];
   proposed: { assignment: LayoutAssignment; block: LayoutBlock; lane: LayoutLane; zone: LayoutZone }[];
   awaitingInstructions: number;
+  sentInstructions: number;
   canEdit: boolean;
   canApprovePlan: boolean;
   onSelectBlock: (id: string) => void;
@@ -371,28 +376,13 @@ function UnitsTab({
       )}
 
       {canEdit && (
-        <section className="space-y-2 border-t border-border pt-4">
-          <h3 className="text-sm font-semibold">Publish to participants</h3>
-          <p className="text-xs text-muted">
-            Sends staging location emails for approved placements that haven&apos;t been sent yet ({awaitingInstructions}).
-            Moved placements must be re-approved before they are sent again. Queued emails go out from{" "}
-            <Link href={`/admin/${slug}/communications`} className="text-brand hover:underline">
-              Communications → Deliver pending now
-            </Link>
-            . For a paper backup,{" "}
-            <Link href={`/admin/${slug}/units/letters`} className="text-brand hover:underline">
-              print confirmation letters
-            </Link>
-            .
-          </p>
-          <button
-            className={buttonClass("secondary")}
-            disabled={action.pending || awaitingInstructions === 0}
-            onClick={() => action.run(() => sendArrivalInstructions(eventId), (n) => `${n ?? 0} instruction email(s) queued.`)}
-          >
-            Queue arrival instructions
-          </button>
-        </section>
+        <InstructionsPublisher
+          eventId={eventId}
+          slug={slug}
+          awaitingInstructions={awaitingInstructions}
+          sentInstructions={sentInstructions}
+          action={action}
+        />
       )}
 
       {canApprovePlan && (
