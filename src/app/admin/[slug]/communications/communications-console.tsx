@@ -27,6 +27,7 @@ export interface NotificationRow {
   error: string | null;
   created_at: string;
   sent_at: string | null;
+  recipient_address: string | null;
   profiles: { full_name: string | null; email: string | null } | null;
 }
 
@@ -222,7 +223,7 @@ export function CommunicationsConsole({
                 {notifications.map((n) => (
                   <tr key={n.id}>
                     <td className="py-1.5 pr-2 whitespace-nowrap">{formatDateTime(n.created_at, timezone)}</td>
-                    <td className="py-1.5 pr-2">{n.profiles?.full_name || n.profiles?.email}</td>
+                    <td className="py-1.5 pr-2">{n.recipient_address ?? (n.profiles?.full_name || n.profiles?.email)}</td>
                     <td className="py-1.5 pr-2">{n.channel.replace("_", "-")}</td>
                     <td className="py-1.5 pr-2">{n.subject}</td>
                     <td className="py-1.5" title={n.error ?? undefined}>
