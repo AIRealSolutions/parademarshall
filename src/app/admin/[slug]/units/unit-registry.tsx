@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Badge, EmptyState, Notice, buttonClass } from "@/components/ui";
 import { useAction } from "@/components/use-action";
-import { reissuePass, splitUnit, updateUnit } from "@/lib/actions/staff";
+import { reissuePass, sendUnitConfirmation, splitUnit, updateUnit } from "@/lib/actions/staff";
 
 export interface RegistryUnit {
   id: string;
@@ -22,6 +22,8 @@ export interface RegistryUnit {
   application_id: string | null;
   entry_name: string | null;
   organization: string | null;
+  contact_email: string | null;
+  placement_approved: boolean;
   category: string | null;
   vehicles: { id: string; vehicle_type: string; length_ft: number; trailer_length_ft: number }[];
   staging: string | null;
@@ -134,6 +136,34 @@ function UnitEditor({ unit, action }: { unit: RegistryUnit; action: ReturnType<t
           </button>
         </div>
       </form>
+
+      <div className="space-y-2 md:col-span-2 border-t border-border pt-3">
+        <h4 className="text-sm font-semibold">Confirmation email</h4>
+        {unit.placement_approved ? (
+          <>
+            <p className="text-xs text-muted">
+              Sends this unit&apos;s confirmation now: lineup position, staging location, arrival instructions and the pass QR code, to{" "}
+              <strong>{unit.contact_email || "the account that submitted the entry (no contact email on the entry)"}</strong>.
+            </p>
+            <button
+              type="button"
+              className={buttonClass()}
+              disabled={action.pending}
+              onClick={() => {
+                if (window.confirm(`Send ${unit.name}'s confirmation to ${unit.contact_email || "the submitter's account"} now?`)) {
+                  action.run(() => sendUnitConfirmation(unit.id), (to) => `Confirmation for ${unit.name} sent to ${to}.`);
+                }
+              }}
+            >
+              Send confirmation
+            </button>
+          </>
+        ) : (
+          <p className="text-xs text-muted">
+            Available once this unit has an approved staging placement and its entry is assigned (approve the placement on the Staging page).
+          </p>
+        )}
+      </div>
 
       <div className="space-y-2">
         <h4 className="text-sm font-semibold">Split into a separate unit</h4>
