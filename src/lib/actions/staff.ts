@@ -328,6 +328,45 @@ export async function reissuePass(unitId: string): Promise<ActionResult> {
   return done(error);
 }
 
+// --- Entry details (reviewers correct what the participant entered) ---------
+
+const entrySchema = z.object({
+  entry_name: z.string().trim().min(1, "Entry name is required").max(200),
+  purpose: z.string().trim().max(2000),
+  participant_count: z.coerce.number().int().min(0).max(100000),
+  responsible_contact_name: z.string().trim().min(1, "Contact name is required").max(200),
+  responsible_contact_phone: z.string().trim().min(1, "Contact phone is required").max(50),
+  responsible_contact_email: z.string().trim().email("Enter a valid contact email").max(320),
+  has_animals: z.boolean(),
+  has_amplified_sound: z.boolean(),
+  safety_requirements: z.string().trim().max(4000),
+  accessibility_needs: z.string().trim().max(4000),
+  public_name: z.string().trim().max(200),
+  public_description: z.string().trim().max(4000),
+});
+export type EntryDetails = z.input<typeof entrySchema>;
+
+export async function updateEntryDetails(applicationId: string, input: EntryDetails): Promise<ActionResult> {
+  const parsed = entrySchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the entry details." };
+  const d = parsed.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("applications")
+    .update({
+      ...d,
+      purpose: d.purpose || null,
+      safety_requirements: d.safety_requirements || null,
+      accessibility_needs: d.accessibility_needs || null,
+      public_name: d.public_name || null,
+      public_description: d.public_description || null,
+    })
+    .eq("id", uuid.parse(applicationId))
+    .select("id");
+  if (!error && (data ?? []).length === 0) return { error: "Only reviewers and the director can edit this entry." };
+  return done(error);
+}
+
 // Sends one unit's confirmation email (staging details and pass QR) now.
 export async function sendUnitConfirmation(unitId: string): Promise<ActionResult<string>> {
   const supabase = await createClient();

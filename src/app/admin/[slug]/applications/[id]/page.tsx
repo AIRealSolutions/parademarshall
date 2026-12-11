@@ -9,6 +9,7 @@ import { isDirector, isReviewer } from "@/lib/domain/roles";
 import { Card, DefinitionList, Notice, PageHeader, StatusBadge } from "@/components/ui";
 import { ReviewPanel } from "@/components/review-panel";
 import { AuditList, type AuditRow } from "@/components/audit-list";
+import { EntryEditor } from "./entry-editor";
 
 export default async function ApplicationReview({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
@@ -92,6 +93,28 @@ export default async function ApplicationReview({ params }: { params: Promise<{ 
                 ["Payment", "Not required (fees disabled)"],
               ]}
             />
+            {isReviewer(access) && (
+              <div className="mt-4 border-t border-border pt-4">
+                <EntryEditor
+                  key={app.updated_at}
+                  applicationId={app.id}
+                  initial={{
+                    entry_name: app.entry_name,
+                    purpose: app.purpose ?? "",
+                    participant_count: app.participant_count,
+                    responsible_contact_name: app.responsible_contact_name,
+                    responsible_contact_phone: app.responsible_contact_phone,
+                    responsible_contact_email: app.responsible_contact_email,
+                    has_animals: app.has_animals,
+                    has_amplified_sound: app.has_amplified_sound,
+                    safety_requirements: app.safety_requirements ?? "",
+                    accessibility_needs: app.accessibility_needs ?? "",
+                    public_name: app.public_name ?? "",
+                    public_description: app.public_description ?? "",
+                  }}
+                />
+              </div>
+            )}
           </Card>
 
           <Card title="Footprint & vehicles">
