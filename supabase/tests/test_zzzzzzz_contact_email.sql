@@ -42,3 +42,27 @@ begin
 end $$;
 
 \echo 'contact email: ok'
+
+-- Staff can correct an entry's details at any status; the change is audited.
+create temp table t_app as select id from public.applications where event_id = test.id('ev27') and status not in ('draft') limit 1;
+grant select on t_app to authenticated;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', false);
+set role authenticated;
+update public.applications set responsible_contact_email = 'fixed@example.test', entry_name = 'Corrected entry'
+ where id = (select id from t_app);
+reset role;
+do $$ begin
+  assert (select responsible_contact_email from public.applications where id = (select id from t_app)) = 'fixed@example.test',
+    'director could not correct the entry';
+  assert exists (select 1 from public.audit_logs where table_name = 'applications' and record_id = (select id from t_app)
+                   and new_data ->> 'responsible_contact_email' = 'fixed@example.test'), 'correction not audited';
+end $$;
+-- A participant cannot edit an entry once it is past draft / needs information.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', false);
+set role authenticated;
+update public.applications set responsible_contact_email = 'nope@example.test' where id = (select id from t_app);
+reset role;
+do $$ begin
+  assert (select responsible_contact_email from public.applications where id = (select id from t_app)) = 'fixed@example.test';
+end $$;
+\echo 'entry corrections: ok'
