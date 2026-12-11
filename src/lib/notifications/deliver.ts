@@ -83,13 +83,18 @@ async function sendSms(to: string, body: string) {
   if (!res.ok) throw new Error(`SMS provider ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
 
-export async function deliverPending(eventId?: string, limit = 100) {
+function serviceDb() {
+  return createServiceClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { persistSession: false },
+  });
+}
+
+/** With ids, delivers only those pending notifications. */
+export async function deliverPending(eventId?: string, limit = 100, ids?: string[]) {
   const status = providerStatus();
   if (!status.worker) return { sent: 0, failed: 0, skipped: 0, error: "SUPABASE_SERVICE_ROLE_KEY is not set." };
 
-  const db = createServiceClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false },
-  });
+  const db = serviceDb();
   let q = db
     .from("notifications")
     .select("id, channel, subject, body, recipient_address, related_table, related_id, profiles:recipient_id(email, phone)")
@@ -98,6 +103,7 @@ export async function deliverPending(eventId?: string, limit = 100) {
     .order("created_at")
     .limit(limit);
   if (eventId) q = q.eq("event_id", eventId);
+  if (ids) q = q.in("id", ids);
   const { data, error } = await q.returns<Pending[]>();
   if (error) return { sent: 0, failed: 0, skipped: 0, error: error.message };
 
@@ -135,4 +141,61 @@ export async function deliverPending(eventId?: string, limit = 100) {
     }
   }
   return { sent, failed, skipped };
+}
+
+/**
+ * Queues and sends one unit's confirmation (staging instructions with its
+ * pass QR) now. The caller must already have checked that the user is the
+ * event's director: `message` comes from assignment_instruction_messages(),
+ * which only a director can call.
+ */
+export async function sendUnitConfirmationNow(
+  eventId: string,
+  message: { assignment_id: string; subject: string; body: string; recipient: string | null },
+): Promise<{ sentTo: string | null; status: "sent" | "failed" | "pending"; error: string | null }> {
+  const status = providerStatus();
+  if (!status.worker) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not set.");
+  const db = serviceDb();
+
+  const { data: owner, error: ownerError } = await db
+    .from("staging_assignments")
+    .select("parade_units(applications(submitted_by))")
+    .eq("id", message.assignment_id)
+    .single();
+  if (ownerError) throw new Error(ownerError.message);
+  const submittedBy = (owner as unknown as { parade_units: { applications: { submitted_by: string } | null } | null })
+    .parade_units?.applications?.submitted_by;
+
+  // An older copy still waiting is replaced by this one.
+  await db
+    .from("notifications")
+    .update({ status: "cancelled", error: "Replaced by updated instructions" })
+    .eq("status", "pending")
+    .eq("related_table", "staging_assignments")
+    .eq("related_id", message.assignment_id);
+
+  const { data: n, error } = await db
+    .from("notifications")
+    .insert({
+      event_id: eventId,
+      recipient_id: submittedBy ?? null,
+      channel: "email",
+      subject: message.subject,
+      body: message.body,
+      related_table: "staging_assignments",
+      related_id: message.assignment_id,
+      recipient_address: message.recipient,
+    })
+    .select("id, recipient_address")
+    .single();
+  if (error) throw new Error(error.message);
+  await db.from("staging_assignments").update({ instructions_sent_at: new Date().toISOString() }).eq("id", message.assignment_id);
+
+  await deliverPending(eventId, 1, [n.id]);
+  const { data: after } = await db.from("notifications").select("status, error, recipient_address").eq("id", n.id).single();
+  return {
+    sentTo: after?.recipient_address ?? n.recipient_address ?? null,
+    status: (after?.status ?? "pending") as "sent" | "failed" | "pending",
+    error: after?.error ?? null,
+  };
 }

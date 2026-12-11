@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { siteOrigin } from "@/lib/site-origin";
+import { sendUnitConfirmationNow } from "@/lib/notifications/deliver";
 import type { ActionResult } from "./result";
 
 type DbError = { message: string } | null;
@@ -325,6 +326,39 @@ export async function reissuePass(unitId: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("reissue_unit_pass", { p_unit_id: unitId });
   return done(error);
+}
+
+// Sends one unit's confirmation email (staging details and pass QR) now.
+export async function sendUnitConfirmation(unitId: string): Promise<ActionResult<string>> {
+  const supabase = await createClient();
+  const { data: placement } = await supabase
+    .from("staging_assignments")
+    .select("id, event_id")
+    .eq("unit_id", unitId)
+    .eq("status", "approved")
+    .maybeSingle();
+  if (!placement) return { error: "This unit has no approved staging placement yet. Approve it on the Staging page first." };
+
+  // Director only: assignment_instruction_messages() refuses anyone else.
+  const { data, error } = await supabase.rpc("assignment_instruction_messages", {
+    p_event_id: placement.event_id,
+    p_site_url: await siteOrigin(),
+    p_resend: true,
+  });
+  if (error) return { error: error.message };
+  const message = ((data ?? []) as InstructionPreview[]).find((m) => m.assignment_id === placement.id);
+  if (!message) return { error: "This unit's entry isn't assigned yet, so there is no confirmation to send." };
+
+  try {
+    const r = await sendUnitConfirmationNow(placement.event_id, message);
+    revalidatePath("/admin", "layout");
+    if (r.status === "failed") return { error: `Sending to ${r.sentTo ?? "the contact"} failed: ${r.error ?? "unknown error"}` };
+    if (r.status === "pending")
+      return { error: "Queued, but not sent: no email provider is configured or the entry has no contact email. See Communications." };
+    return { ok: true, data: r.sentTo ?? "the contact" };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 export async function saveLineup(eventId: string, unitIds: string[], finalUnitId: string | null): Promise<ActionResult<number>> {
